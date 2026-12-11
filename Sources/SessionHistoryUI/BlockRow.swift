@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import SessionHistoryCore
 
@@ -13,12 +14,14 @@ struct BlockRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Toggle(isOn: Binding(
                     get: { model.isSelected(block) },
-                    set: { model.setSelected(block, $0) }
+                    // Reads the Shift key at click time for range selection.
+                    set: { model.setSelected(block, $0, extendingRange: NSEvent.modifierFlags.contains(.shift)) }
                 )) {
                     EmptyView()
                 }
                 .toggleStyle(.checkbox)
                 .labelsHidden()
+                .help("按住 Shift 再按，可連續勾選或取消一段範圍")
 
                 Image(systemName: block.kind == .question ? "person.crop.circle" : "sparkles")
                     .foregroundStyle(block.kind == .question ? Color.accentColor : Color.purple)

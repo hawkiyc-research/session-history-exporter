@@ -102,3 +102,15 @@ public struct Transcript: Sendable {
         self.warnings = warnings
     }
 }
+
+/// Checkbox range selection (Shift-click), kept free of UI code so it can be tested.
+public enum BlockSelection {
+    /// Sets every block from `anchor` to `target` (inclusive, in list order) to `selected`.
+    /// Falls back to the target alone when the anchor is no longer in the list.
+    public static func extend(_ current: Set<Int>, blocks: [MessageBlock], anchor: Int?, target: Int, selected: Bool) -> Set<Int> {
+        guard let end = blocks.firstIndex(where: { $0.id == target }) else { return current }
+        let start = anchor.flatMap { id in blocks.firstIndex { $0.id == id } } ?? end
+        let ids = blocks[min(start, end)...max(start, end)].map(\.id)
+        return selected ? current.union(ids) : current.subtracting(ids)
+    }
+}

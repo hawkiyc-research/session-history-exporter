@@ -93,4 +93,19 @@ import Testing
         let blocks = MessageBlock.group([error])
         #expect(blocks.first?.preview == "錯誤：Individual quota reached.")
     }
+
+    @Test func shiftRangeSelection() {
+        let entries = (0..<6).map { index in
+            TranscriptEntry(id: "\(index)", role: index.isMultiple(of: 2) ? .user : .assistant, category: .message, text: "m\(index)")
+        }
+        let blocks = MessageBlock.group(entries)
+        let ids = blocks.map(\.id)
+        #expect(ids.count == 6)
+        // Forward and backward ranges, select and clear.
+        #expect(BlockSelection.extend([], blocks: blocks, anchor: ids[1], target: ids[3], selected: true) == Set(ids[1...3]))
+        #expect(BlockSelection.extend([], blocks: blocks, anchor: ids[4], target: ids[2], selected: true) == Set(ids[2...4]))
+        #expect(BlockSelection.extend(Set(ids), blocks: blocks, anchor: ids[0], target: ids[2], selected: false) == Set(ids[3...]))
+        // Unknown anchor: only the clicked row.
+        #expect(BlockSelection.extend([], blocks: blocks, anchor: 999, target: ids[5], selected: true) == [ids[5]])
+    }
 }

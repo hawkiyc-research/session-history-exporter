@@ -43,8 +43,9 @@ final class AppModel {
     private let sources: [SourceKind: any SessionSource]
     @ObservationIgnored private let defaults: UserDefaults
     private static let optionsKey = "exportOptions"
+    private static let sourceKey = "selectedSource"
 
-    var selectedSource: SourceKind? = .codex
+    var selectedSource: SourceKind?
     private(set) var sessionStates: [SourceKind: LoadState<[SessionSummary]>] = [:]
     var selectedSessionID: SessionSummary.ID?
     var searchText = ""
@@ -53,6 +54,8 @@ final class AppModel {
     private(set) var transcriptState: LoadState<Transcript> = .idle
     var selectedBlockIDs: Set<Int> = []
     var expandedBlockIDs: Set<Int> = []
+    /// The row last clicked; a Shift-click selects everything between it and the new row.
+    @ObservationIgnored private var selectionAnchor: Int?
 
     var options: ExportOptions
     private(set) var isExporting = false
@@ -61,6 +64,7 @@ final class AppModel {
     init(sources: [any SessionSource] = AppModel.defaultSources(), defaults: UserDefaults = .standard) {
         self.sources = Dictionary(uniqueKeysWithValues: sources.map { ($0.kind, $0) })
         self.defaults = defaults
+        selectedSource = defaults.string(forKey: Self.sourceKey).flatMap(SourceKind.init(rawValue:)) ?? .codex
         if let data = defaults.data(forKey: Self.optionsKey),
            let saved = try? JSONDecoder().decode(ExportOptions.self, from: data) {
             options = saved
@@ -109,7 +113,7 @@ final class AppModel {
             }
         }
         guard let source = sources[kind] else {
-            sessionStates[kind] = .failed("這個來源將在後續版本支援。")
+            sessionStates[kind] = .failed("找不到這個來源的讀取模組。")
             return
         }
         sessionStates[kind] = .loading
@@ -127,6 +131,7 @@ final class AppModel {
     func loadSelectedTranscript() async {
         selectedBlockIDs = []
         expandedBlockIDs = []
+        selectionAnchor = nil
         exportResult = nil
         guard let session = selectedSession, let source = sources[session.source] else {
             transcriptState = .idle
@@ -152,16 +157,23 @@ final class AppModel {
         selectedBlockIDs.contains(block.id)
     }
 
-    func setSelected(_ block: MessageBlock, _ selected: Bool) {
-        if selected {
+    /// Checks or unchecks one row; with `extendingRange` (Shift held) every row back to
+    /// the previously clicked one gets the same state.
+    func setSelected(_ block: MessageBlock, _ selected: Bool, extendingRange: Bool = false) {
+        if extendingRange, let anchor = selectionAnchor {
+            selectedBlockIDs = BlockSelection.extend(selectedBlockIDs, blocks: transcript?.blocks ?? [],
+                                                     anchor: anchor, target: block.id, selected: selected)
+        } else if selected {
             selectedBlockIDs.insert(block.id)
         } else {
             selectedBlockIDs.remove(block.id)
         }
+        selectionAnchor = block.id
     }
 
     func apply(_ quick: QuickSelection) {
         let blocks = transcript?.blocks ?? []
+        selectionAnchor = nil
         switch quick {
         case .all: selectedBlockIDs = Set(blocks.map(\.id))
         case .questions: selectedBlockIDs = Set(blocks.filter { $0.kind == .question }.map(\.id))
@@ -180,6 +192,10 @@ final class AppModel {
     }
 
     // MARK: - Export
+
+    func saveSelectedSource() {
+        defaults.set(selectedSource?.rawValue, forKey: Self.sourceKey)
+    }
 
     func saveOptions() {
         if let data = try? JSONEncoder().encode(options) {

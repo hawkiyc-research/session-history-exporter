@@ -29,6 +29,7 @@ public struct RootView: View {
             // A session id from another source would never match; start fresh.
             model.selectedSessionID = nil
             model.searchText = ""
+            model.saveSelectedSource()
         }
     }
 }
