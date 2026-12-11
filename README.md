@@ -1,0 +1,366 @@
+# 對話紀錄匯出工具 · Session History Exporter
+
+[中文說明](#中文說明) · [English](#english)
+
+<p>
+  <img src="docs/images/icon-graphite.png" width="96" alt="石墨匯出 / Graphite">
+  <img src="docs/images/icon-document.png" width="96" alt="對話成文件 / Document">
+  <img src="docs/images/icon-timeline.png" width="96" alt="時間軸選取 / Timeline">
+  <img src="docs/images/icon-layers.png" width="96" alt="黑白疊層 / Layers">
+</p>
+
+## 中文說明
+
+這是一個在 macOS 上執行的本機工具。它可以把 **ChatGPT（Codex）**、**Claude（Claude Code）** 和 **Google Antigravity** 存在電腦裡的對話紀錄，匯出成 Markdown、JSON、CSV 或純文字檔。
+
+- 全程離線，不需要登入任何帳號。
+- 原始資料不會被修改。
+
+### 功能
+
+- **三種來源：** 一個視窗就能瀏覽三個工具的本機對話。
+- **用名稱挑選對話：** 清單顯示的是各 app 側邊欄上的對話名稱，不是一長串代碼。
+- **逐則勾選要匯出的範圍：** 以「問題」和「回答」為單位列出整段對話。
+  - 快選按鈕：全部、只選問題、只選回答、全不選、反選。
+  - 按住 Shift 再按勾選框，可以一次勾選或取消一段範圍。
+  - 點一下某一列，可以先展開完整內容確認。
+- **選擇要一併匯出的細節：** 文字問答以外的內容，每一項都能各自開關：
+  - 推理過程
+  - 工具呼叫與指令輸出
+  - 檔案修改內容（diff）
+  - 子代理對話
+  - 系統訊息與錯誤
+- **工具輸出的長度上限：** 可以設定每一項工具輸出最多保留幾個字元，避免匯出檔過大。
+- **四種輸出格式：** Markdown、JSON、CSV、Text。
+- **四款 app 圖示：** 可以在設定裡切換。
+
+### 支援的資料來源
+
+| 來源 | 讀取的位置 | 清單上顯示的名稱 |
+|---|---|---|
+| ChatGPT（Codex） | `~/.codex` 裡的 `state_*.sqlite`、`thread_history_*.sqlite` | ChatGPT 桌面 app 的 Codex 側邊欄名稱 |
+| Claude（Claude Code） | `~/.claude/projects` 裡的對話紀錄（`.jsonl`）；Claude 桌面版的對話資訊在 `~/Library/Application Support/Claude/claude-code-sessions` | 依序採用：Claude 桌面版側邊欄的標題、Claude Code 的自訂標題、第一則訊息 |
+| Antigravity | `~/.gemini/antigravity`、`~/.gemini/antigravity-cli` 裡的 `conversation_summaries.db` 和 `conversations/*.db` | Antigravity 側邊欄的標題 |
+
+**不支援的對話：** 這個工具只讀取上述 app 存在本機的對話。下面兩種對話存放在伺服器上，不在本機，所以讀不到：
+- 網頁版或桌面 app 裡的一般 ChatGPT 聊天。
+- Claude.ai 的一般聊天。
+
+### 系統需求
+
+- macOS 14 Sonoma 或更新版本。
+- 建置需要：Xcode 16 或更新版本，或者含 Swift 6 的 Command Line Tools。
+
+### 安裝（從原始碼建置）
+
+```bash
+git clone <儲存庫網址>
+cd <儲存庫資料夾>
+scripts/build_app.sh --install
+```
+
+這個指令會做三件事：
+1. 編譯程式。
+2. 組成 `SessionHistoryExporter.app`，並做本機簽章。
+3. 複製到「應用程式」資料夾（`/Applications`）。完成後就能在 Launchpad 或 Spotlight 找到它。
+
+**其他用法：**
+- 只建置、不安裝：執行 `scripts/build_app.sh`，成品在 `dist/SessionHistoryExporter.app`。
+- 安裝到其他資料夾：`INSTALL_DIR=~/Applications scripts/build_app.sh --install`
+- 更新到新版本：先 `git pull`，再執行一次 `scripts/build_app.sh --install`。
+
+**第一次開啟：**
+- 自己在本機建置的 app，開啟時不會出現「無法驗證開發者」的警告。
+- 如果你拿到的是別人建置好的 `.app`，macOS 會阻擋，因為這個 app 沒有經過 Apple 公證。這時請到「系統設定 → 隱私權與安全性」按「強制打開」，或改成自己從原始碼建置。
+
+**權限：** 這個工具讀取的都是家目錄下的一般資料夾。目前測試時，不需要另外授予「完整磁碟取用權限」。如果 macOS 跳出存取詢問，選「允許」即可。
+
+### 使用方式
+
+1. **左欄選來源。** 每個來源右邊的數字是對話數量。
+2. **中欄選對話。**
+   - 搜尋框可以依對話名稱或專案資料夾過濾。
+   - 工具列的「顯示已封存」切換是否列出已封存的對話。
+   - 「重新整理」會重新讀取清單。
+3. **右欄勾選要匯出的問題和回答。**
+4. **在右下角設定輸出。**
+   - 「內容選項」：選擇要一併匯出的細節，以及工具輸出的長度上限。
+   - 「格式」：選擇輸出格式。
+5. **按「匯出…」**（快捷鍵 ⌘E），選擇存檔位置。匯出完成後，可以按「在 Finder 中顯示」找到檔案。
+
+app 會記住上次選的來源、格式和內容選項。
+
+### 匯出格式
+
+| 格式 | 內容 |
+|---|---|
+| Markdown | 開頭是對話資訊表，接著依序排列「問題 N」「回答 N」。指令放在程式碼區塊，檔案修改放在 diff 區塊，推理用引言格式，工具輸出放在可以展開收合的區塊裡。 |
+| JSON | 三種來源共用同一套結構（`format_version` 為 1）。最上層是對話資訊；`blocks` 是每一個問題或回答；每個 block 的 `entries` 是其中的每一筆內容，欄位有 `role`、`category`、`title`、`text`、`output`、`attributes`；子代理對話放在 `children`。 |
+| CSV | 一列一筆內容，存成帶 BOM 的 UTF-8，用 Excel 或 Numbers 開啟時中文不會亂碼。子代理的內容也各自一列，用 `depth`（層級）和 `parent`（所屬項目）標示從屬關係。 |
+| Text | 純文字，子代理對話用縮排表示。 |
+
+### App 圖示
+
+| 石墨匯出（預設） | 對話成文件 | 時間軸選取 | 黑白疊層 |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/images/icon-graphite.png" width="80" alt="石墨匯出"> | <img src="docs/images/icon-document.png" width="80" alt="對話成文件"> | <img src="docs/images/icon-timeline.png" width="80" alt="時間軸選取"> | <img src="docs/images/icon-layers.png" width="80" alt="黑白疊層"> |
+
+**怎麼換圖示：**
+1. 點選單列上的 app 名稱選單（SessionHistoryExporter），選「設定⋯」（快捷鍵 ⌘,）。
+2. 點選喜歡的圖示。Dock 上的圖示會立刻更換。
+3. Finder 和 Launchpad 會稍晚才更新。Launchpad 有快取，如果一直沒有更新，重新登入即可。
+4. 想還原時，選回「石墨匯出」。
+
+**技術說明：**
+- 自訂圖示存放在 app 本身。
+- 換成非預設圖示後，用 `codesign --verify` 檢查 app 會回報內容有變動。這不影響 app 執行。
+- 重新建置時，打包腳本會自動處理這個狀況。app 下次啟動時，會自動重新套用你選的圖示。
+
+### 隱私與安全
+
+- 程式裡沒有任何網路功能，不會把資料傳到任何地方。
+- 只讀取上面表格列出的對話資料，不會讀取登入憑證。例如下面這些檔案都不會讀：
+  - `~/.codex/auth.json`
+  - `~/.claude/.credentials.json`
+  - `~/.gemini` 裡的 OAuth token 檔
+- 讀取資料庫的方式：
+  - 先在暫存資料夾複製一份快照。這種複製利用 APFS 的機制，幾乎不佔空間。
+  - 讀完就刪除快照。
+  - 原始資料不會被修改，也不會和正在執行的 app 搶同一個檔案。
+- 匯出檔只會寫到你自己選的位置。
+
+### 進階設定（環境變數）
+
+| 變數 | 用途 | 預設值 |
+|---|---|---|
+| `CODEX_HOME` | Codex 資料夾 | `~/.codex` |
+| `CLAUDE_CONFIG_DIR` | Claude Code 設定資料夾 | `~/.claude` |
+| `ANTIGRAVITY_HOME` | Antigravity 資料夾。設定後只讀這一個資料夾 | `~/.gemini/antigravity` 和 `~/.gemini/antigravity-cli` |
+| `SESSION_EXPORTER_WORKERS` | 同時平行讀取的數量 | CPU 核心數減去保留核心數，最少 1 |
+| `SESSION_EXPORTER_RESERVED_CORES` | 保留給其他程式使用的核心數 | `6` |
+
+從 Finder 或 Launchpad 開啟的 app，讀不到終端機裡設定的環境變數。需要這些設定時，請從終端機直接執行 app 裡的程式，例如：
+
+```bash
+CODEX_HOME=/path/to/codex /Applications/SessionHistoryExporter.app/Contents/MacOS/SessionHistoryExporter
+```
+
+### 已知限制
+
+- **資料格式可能改變：** 三家工具都沒有公開本機資料的格式，app 更新後格式可能會變。
+  - 如果遇到格式對不上的情況，這個工具會停止讀取，並顯示「資料格式與目前支援的版本不同」，不會輸出可能有錯的內容。
+- **Codex 子代理：** Codex 沒有在本機保存每一個子代理的對話。沒有保存的子代理，在匯出檔裡只會註明這一點。
+- **Antigravity：** 它的資料格式是從本機資料推斷出來的，是三個來源裡最可能因為 app 更新而失效的。
+- **圖片：** 不會嵌入匯出檔，只會標示「[圖片]」。
+- **匯出數量：** 一次匯出一段對話。
+- **介面語言：** 目前只有繁體中文。
+- **公證：** 沒有經過 Apple 公證，請從原始碼自行建置。
+
+### 開發
+
+```text
+Sources/SessionHistoryCore       讀取來源、資料模型、匯出（沒有介面，可以單獨測試）
+Sources/SessionHistoryUI         SwiftUI 介面、圖示繪製與切換
+Sources/SessionHistoryExporter   App 進入點
+Tests/SessionHistoryCoreTests    單元測試（Swift Testing）
+scripts/build_app.sh             建置 .app；加上 --install 會安裝到 /Applications
+scripts/render_icons.sh          重新產生 packaging/AppIcon.icns 和 docs/images 裡的圖示預覽
+packaging/                       Info.plist 與內建圖示
+```
+
+常用指令：
+
+```bash
+swift build
+```
+
+```bash
+swift test
+```
+
+```bash
+open Package.swift
+```
+
+- `open Package.swift` 會用 Xcode 開啟整個專案，可以使用 SwiftUI 預覽。
+- **新增資料來源：** 實作 `SessionSource` 協定（`listSessions()` 和 `loadTranscript(for:)`），再加進 `AppModel.defaultSources()`。
+- **修改圖示：** 改完 `Sources/SessionHistoryUI/Icons/AppIconArtwork.swift` 之後，執行 `scripts/render_icons.sh`，更新內建圖示和預覽圖。
+
+---
+
+## English
+
+Session History Exporter is a local macOS app. It exports conversation history that **ChatGPT (Codex)**, **Claude (Claude Code)** and **Google Antigravity** keep on your Mac, as Markdown, JSON, CSV or plain text.
+
+- It works offline and needs no account sign-in.
+- It never modifies the original data.
+
+### Features
+
+- **Three sources:** browse the local conversations of all three tools in one window.
+- **Pick conversations by name:** the list shows the names from each app's sidebar, not long IDs.
+- **Choose the range to export:** the conversation is listed as "question" and "answer" rows.
+  - Quick buttons: 全部 (All), 只選問題 (Questions only), 只選回答 (Answers only), 全不選 (None), 反選 (Invert).
+  - Shift-click a checkbox to check or uncheck a whole range at once.
+  - Click a row to expand its full content before exporting.
+- **Choose which details to include:** besides the question and answer text, each of these can be turned on or off:
+  - Reasoning
+  - Tool calls and command output
+  - File changes (diffs)
+  - Sub-agent conversations
+  - System messages and errors
+- **Output length cap:** limit how many characters each tool output keeps, so export files stay small.
+- **Four export formats:** Markdown, JSON, CSV, Text.
+- **Four app icons:** switch between them in Settings.
+
+### Supported sources
+
+| Source | Where it reads | Name shown in the list |
+|---|---|---|
+| ChatGPT (Codex) | `state_*.sqlite` and `thread_history_*.sqlite` in `~/.codex` | The Codex sidebar name in the ChatGPT desktop app |
+| Claude (Claude Code) | Transcripts (`.jsonl`) in `~/.claude/projects`; Claude desktop app session info in `~/Library/Application Support/Claude/claude-code-sessions` | In order: the Claude desktop sidebar title, the Claude Code custom title, the first message |
+| Antigravity | `conversation_summaries.db` and `conversations/*.db` in `~/.gemini/antigravity` and `~/.gemini/antigravity-cli` | The Antigravity sidebar title |
+
+**Unsupported conversations:** the tool only reads conversations these apps store on your Mac. These two kinds are kept on the providers' servers, not on your Mac, so they cannot be read:
+- Regular ChatGPT chats, on the web or in the desktop app.
+- Regular Claude.ai chats.
+
+### Requirements
+
+- macOS 14 Sonoma or later.
+- To build: Xcode 16 or later, or the Command Line Tools with Swift 6.
+
+### Installation (build from source)
+
+```bash
+git clone <repository-url>
+cd <repository-folder>
+scripts/build_app.sh --install
+```
+
+This command does three things:
+1. Compiles the code.
+2. Assembles `SessionHistoryExporter.app` and signs it ad hoc.
+3. Copies it to `/Applications`. After that, you can find it in Launchpad or Spotlight.
+
+**Other options:**
+- Build without installing: run `scripts/build_app.sh`. The app is in `dist/SessionHistoryExporter.app`.
+- Install to another folder: `INSTALL_DIR=~/Applications scripts/build_app.sh --install`
+- Update to a new version: run `git pull`, then `scripts/build_app.sh --install` again.
+
+**First launch:**
+- An app you build on your own Mac opens without the "unidentified developer" warning.
+- macOS blocks a `.app` built by someone else, because the app is not notarized by Apple. Allow it with "Open Anyway" in System Settings → Privacy & Security, or build it from source yourself.
+
+**Permissions:** the tool only reads ordinary folders in your home directory. In testing it needed no Full Disk Access. If macOS asks for access, click Allow.
+
+### Usage
+
+1. **Pick a source in the left column.** The number next to each source is its conversation count.
+2. **Pick a conversation in the middle column.**
+   - The search field filters by conversation name or project folder.
+   - The 顯示已封存 (Show archived) toolbar toggle shows or hides archived conversations.
+   - 重新整理 (Refresh) reloads the list.
+3. **Check the questions and answers to export in the right column.**
+4. **Set up the output at the bottom right.**
+   - 內容選項 (Content Options): the details to include and the tool output length cap.
+   - 格式 (Format): the output format.
+5. **Click 匯出… (Export…)** (⌘E) and choose where to save. After exporting, 在 Finder 中顯示 (Show in Finder) reveals the file.
+
+The app remembers the last source, format and content options.
+
+### Export formats
+
+| Format | Contents |
+|---|---|
+| Markdown | A conversation info table first, then 問題 N (question) and 回答 N (answer) sections in order. Commands go in code blocks, file changes in diff blocks, reasoning in block quotes, and tool output in collapsible sections. |
+| JSON | One structure for all three sources (`format_version` 1). The top level holds the conversation info; `blocks` holds each question or answer; each block's `entries` holds its items, with the fields `role`, `category`, `title`, `text`, `output` and `attributes`; sub-agent conversations go in `children`. |
+| CSV | One row per item, saved as UTF-8 with BOM so Excel and Numbers display non-ASCII text correctly. Sub-agent items get rows of their own; `depth` (nesting level) and `parent` (the owning item) show how they nest. |
+| Text | Plain text. Sub-agent conversations are indented. |
+
+### App icons
+
+| Graphite (default) | Document | Timeline | Layers |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/images/icon-graphite.png" width="80" alt="Graphite"> | <img src="docs/images/icon-document.png" width="80" alt="Document"> | <img src="docs/images/icon-timeline.png" width="80" alt="Timeline"> | <img src="docs/images/icon-layers.png" width="80" alt="Layers"> |
+
+**How to change the icon:**
+1. In the menu bar, open the app menu (SessionHistoryExporter) and choose 設定⋯ (Settings, ⌘,).
+2. Click the icon you like. The Dock icon changes at once.
+3. Finder and Launchpad update a little later. Launchpad caches icons; if it does not update, log out and back in.
+4. To go back, choose 石墨匯出 (Graphite).
+
+**Technical note:**
+- A custom icon is stored inside the app.
+- After you pick a non-default icon, `codesign --verify` reports that the app's contents changed. This does not stop the app from running.
+- The build script handles this when you rebuild, and the app applies your chosen icon again at its next launch.
+
+### Privacy and security
+
+- The app contains no networking code, so it sends your data nowhere.
+- It reads only the conversation data listed in the table above. It never reads sign-in credentials; for example, it does not read these files:
+  - `~/.codex/auth.json`
+  - `~/.claude/.credentials.json`
+  - the OAuth token files in `~/.gemini`
+- How databases are read:
+  - The app first copies a snapshot into a temporary folder. The copy uses APFS cloning, so it takes almost no space.
+  - It deletes the snapshot after reading.
+  - The original data is never modified, and the app never competes with a running app for the same file.
+- Export files are written only where you choose.
+
+### Advanced settings (environment variables)
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `CODEX_HOME` | Codex folder | `~/.codex` |
+| `CLAUDE_CONFIG_DIR` | Claude Code config folder | `~/.claude` |
+| `ANTIGRAVITY_HOME` | Antigravity folder. When set, only this folder is read | `~/.gemini/antigravity` and `~/.gemini/antigravity-cli` |
+| `SESSION_EXPORTER_WORKERS` | How many items are read in parallel | CPU cores minus reserved cores, at least 1 |
+| `SESSION_EXPORTER_RESERVED_CORES` | Cores kept free for other apps | `6` |
+
+An app opened from Finder or Launchpad cannot see environment variables set in Terminal. To use these settings, run the program inside the app from Terminal, for example:
+
+```bash
+CODEX_HOME=/path/to/codex /Applications/SessionHistoryExporter.app/Contents/MacOS/SessionHistoryExporter
+```
+
+### Known limitations
+
+- **Data formats may change:** none of the three tools documents its local data format, so an app update can change it.
+  - When the format does not match, this tool stops reading and says the data format differs from the supported version, instead of exporting content that may be wrong.
+- **Codex sub-agents:** Codex does not keep every sub-agent conversation on your Mac. For one that was not kept, the export only notes that.
+- **Antigravity:** its data format was worked out from local data, so it is the source most likely to break after an app update.
+- **Images:** they are not embedded in exports; they are marked "[圖片]" ("[image]").
+- **Export count:** one conversation per export.
+- **Interface language:** Traditional Chinese only, for now. This README gives the English meaning of each label.
+- **Notarization:** the app is not notarized by Apple; build it from source.
+
+### Development
+
+```text
+Sources/SessionHistoryCore       Sources, data model and exporters (no UI, testable on its own)
+Sources/SessionHistoryUI         SwiftUI interface, icon drawing and switching
+Sources/SessionHistoryExporter   App entry point
+Tests/SessionHistoryCoreTests    Unit tests (Swift Testing)
+scripts/build_app.sh             Builds the .app; --install installs it to /Applications
+scripts/render_icons.sh          Regenerates packaging/AppIcon.icns and the icon previews in docs/images
+packaging/                       Info.plist and the bundled icon
+```
+
+Common commands:
+
+```bash
+swift build
+```
+
+```bash
+swift test
+```
+
+```bash
+open Package.swift
+```
+
+- `open Package.swift` opens the whole project in Xcode, where SwiftUI previews work.
+- **Adding a source:** implement the `SessionSource` protocol (`listSessions()` and `loadTranscript(for:)`), then add it to `AppModel.defaultSources()`.
+- **Changing an icon:** after editing `Sources/SessionHistoryUI/Icons/AppIconArtwork.swift`, run `scripts/render_icons.sh` to update the bundled icon and the previews.
