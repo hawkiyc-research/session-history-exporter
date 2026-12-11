@@ -1,0 +1,80 @@
+import Foundation
+
+/// A selectable row in the message selection panel: either one user question or
+/// everything the assistant produced until the next question.
+public struct MessageBlock: Identifiable, Sendable, Equatable {
+    public enum Kind: String, Codable, Sendable {
+        case question
+        case answer
+
+        public var displayName: String {
+            switch self {
+            case .question: "問題"
+            case .answer: "回答"
+            }
+        }
+    }
+
+    /// Position in the transcript, starting at 0. Stable for a loaded transcript.
+    public let id: Int
+    public let kind: Kind
+    /// 1-based question number. An answer shares the number of the question it follows;
+    /// 0 means "before the first question".
+    public let turn: Int
+    public var entries: [TranscriptEntry]
+
+    public init(id: Int, kind: Kind, turn: Int, entries: [TranscriptEntry]) {
+        self.id = id
+        self.kind = kind
+        self.turn = turn
+        self.entries = entries
+    }
+
+    public var timestamp: Date? { entries.first(where: { $0.timestamp != nil })?.timestamp }
+
+    /// Single-line preview: the first message text, or else the first entry's title / text.
+    public var preview: String {
+        let source = entries.first(where: { $0.category == .message })
+            ?? entries.first
+        let raw = source.map { entry in
+            entry.category == .message ? (entry.preview ?? entry.text) : (entry.title ?? entry.text)
+        } ?? ""
+        return raw
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first(where: { !$0.isEmpty }) ?? ""
+    }
+
+    /// Groups a flat entry list into question / answer blocks.
+    public static func group(_ entries: [TranscriptEntry]) -> [MessageBlock] {
+        var blocks: [MessageBlock] = []
+        var turn = 0
+        for entry in entries {
+            if entry.isUserMessage {
+                turn += 1
+                blocks.append(MessageBlock(id: blocks.count, kind: .question, turn: turn, entries: [entry]))
+            } else if let last = blocks.last, last.kind == .answer {
+                blocks[blocks.count - 1].entries.append(entry)
+            } else {
+                blocks.append(MessageBlock(id: blocks.count, kind: .answer, turn: turn, entries: [entry]))
+            }
+        }
+        return blocks
+    }
+}
+
+/// A fully loaded conversation.
+public struct Transcript: Sendable {
+    public var session: SessionSummary
+    public let entries: [TranscriptEntry]
+    public let blocks: [MessageBlock]
+    /// Non-fatal problems met while parsing (unknown record types, unreadable rows, ...).
+    public var warnings: [String]
+
+    public init(session: SessionSummary, entries: [TranscriptEntry], warnings: [String] = []) {
+        self.session = session
+        self.entries = entries
+        self.blocks = MessageBlock.group(entries)
+        self.warnings = warnings
+    }
+}

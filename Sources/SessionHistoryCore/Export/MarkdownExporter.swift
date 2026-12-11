@@ -1,0 +1,116 @@
+import Foundation
+
+/// Markdown output: metadata table, one "## 問題 n / ## 回答 n" section per row,
+/// tool inputs / diffs in fenced code blocks and tool outputs in collapsible <details>.
+public struct MarkdownExporter: DocumentExporter {
+    public init() {}
+
+    public func export(_ document: ExportDocument) throws -> Data {
+        var out = ""
+        out += "# \(Self.singleLine(document.session.title))\n\n"
+        out += "| 項目 | 內容 |\n|---|---|\n"
+        for (key, value) in ExportLabels.metadataRows(document) {
+            out += "| \(key) | \(Self.tableCell(value)) |\n"
+        }
+        out += "\n---\n\n"
+
+        for block in document.blocks {
+            out += "## \(ExportLabels.blockHeading(block))\n\n"
+            if let timestamp = block.timestamp {
+                out += "*\(ExportDateFormat.display(timestamp))*\n\n"
+            }
+            for entry in block.entries {
+                render(entry, depth: 0, into: &out)
+            }
+        }
+        return Data(out.utf8)
+    }
+
+    private func render(_ entry: TranscriptEntry, depth: Int, into out: inout String) {
+        switch entry.category {
+        case .message:
+            if depth > 0 {
+                out += "**\(entry.role.displayName)：**\n\n"
+            }
+            out += Self.body(entry.text, style: entry.textStyle)
+        case .reasoning:
+            out += "**\(ExportLabels.entryHeading(entry))**\n\n"
+            out += Self.blockquote(entry.text)
+        case .toolCall, .fileChange:
+            out += "**\(ExportLabels.entryHeading(entry))**\n\n"
+            out += Self.attributesLine(entry.attributes)
+            if !entry.text.isEmpty {
+                out += Self.body(entry.text, style: entry.textStyle)
+            }
+            if let output = entry.output, !output.isEmpty {
+                out += "<details>\n<summary>輸出</summary>\n\n"
+                out += Self.fenced(output, language: "text")
+                out += "\n</details>\n\n"
+            }
+        case .subagent:
+            let heading = String(repeating: "#", count: min(3 + depth, 6))
+            out += "\(heading) \(Self.singleLine(ExportLabels.entryHeading(entry)))\n\n"
+            out += Self.attributesLine(entry.attributes)
+            if !entry.text.isEmpty {
+                out += Self.blockquote(entry.text)
+            }
+            for child in entry.children {
+                render(child, depth: depth + 1, into: &out)
+            }
+            out += "*（子代理結束：\(Self.singleLine(entry.title ?? ""))）*\n\n"
+        case .system:
+            out += "**\(ExportLabels.entryHeading(entry))**\n\n"
+            out += Self.blockquote(entry.text)
+        }
+    }
+
+    // MARK: - Formatting helpers
+
+    static func body(_ text: String, style: TextStyle) -> String {
+        switch style {
+        case .markdown, .plain:
+            return text.trimmingCharacters(in: .newlines) + "\n\n"
+        case .code(let language):
+            return fenced(text, language: language) + "\n"
+        }
+    }
+
+    /// Wraps content in a code fence that is longer than any backtick run inside it.
+    static func fenced(_ content: String, language: String) -> String {
+        var longest = 0
+        var current = 0
+        for character in content {
+            if character == "`" {
+                current += 1
+                longest = max(longest, current)
+            } else {
+                current = 0
+            }
+        }
+        let fence = String(repeating: "`", count: max(3, longest + 1))
+        let trailingNewline = content.hasSuffix("\n") ? "" : "\n"
+        return "\(fence)\(language)\n\(content)\(trailingNewline)\(fence)\n"
+    }
+
+    static func blockquote(_ text: String) -> String {
+        let lines = text.trimmingCharacters(in: .newlines).components(separatedBy: "\n")
+        return lines.map { $0.isEmpty ? ">" : "> \($0)" }.joined(separator: "\n") + "\n\n"
+    }
+
+    static func attributesLine(_ attributes: [EntryAttribute]) -> String {
+        guard !attributes.isEmpty else { return "" }
+        let parts = attributes.map { "\($0.key)：`\($0.value.replacingOccurrences(of: "`", with: "'"))`" }
+        return parts.joined(separator: " · ") + "\n\n"
+    }
+
+    static func tableCell(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "|", with: "\\|")
+            .replacingOccurrences(of: "\r\n", with: "<br>")
+            .replacingOccurrences(of: "\n", with: "<br>")
+    }
+
+    static func singleLine(_ value: String) -> String {
+        value.components(separatedBy: .newlines).joined(separator: " ")
+    }
+}

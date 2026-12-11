@@ -1,0 +1,22 @@
+# SwiftPM / Xcode build output
+.build/
+.build_*/
+.swiftpm/
+DerivedData/
+*.xcodeproj/
+xcuserdata/
+
+# Packaged app bundles
+dist/
+
+# Local tool state
+.claude/settings.local.json
+.claude/.cc-writes/
+
+# macOS
+.DS_Store
+
+# Secrets (never commit)
+.env
+*.pem
+*.p12
