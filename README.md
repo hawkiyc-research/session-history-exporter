@@ -54,8 +54,8 @@
 ### 安裝（從原始碼建置）
 
 ```bash
-git clone <儲存庫網址>
-cd <儲存庫資料夾>
+git clone https://github.com/hawkiyc/session-history-exporter.git
+cd session-history-exporter
 scripts/build_app.sh --install
 ```
 
@@ -186,6 +186,12 @@ open Package.swift
 - **新增資料來源：** 實作 `SessionSource` 協定（`listSessions()` 和 `loadTranscript(for:)`），再加進 `AppModel.defaultSources()`。
 - **修改圖示：** 改完 `Sources/SessionHistoryUI/Icons/AppIconArtwork.swift` 之後，執行 `scripts/render_icons.sh`，更新內建圖示和預覽圖。
 
+### 授權
+
+本專案採用 MIT 授權條款，詳見 [LICENSE](LICENSE)。
+
+ChatGPT、Codex、Claude、Claude Code、Antigravity 是各自公司的商標。這個工具是獨立開發的，和這些公司沒有關聯。
+
 ---
 
 ## English
@@ -233,8 +239,8 @@ Session History Exporter is a local macOS app. It exports conversation history t
 ### Installation (build from source)
 
 ```bash
-git clone <repository-url>
-cd <repository-folder>
+git clone https://github.com/hawkiyc/session-history-exporter.git
+cd session-history-exporter
 scripts/build_app.sh --install
 ```
 
@@ -364,3 +370,9 @@ open Package.swift
 - `open Package.swift` opens the whole project in Xcode, where SwiftUI previews work.
 - **Adding a source:** implement the `SessionSource` protocol (`listSessions()` and `loadTranscript(for:)`), then add it to `AppModel.defaultSources()`.
 - **Changing an icon:** after editing `Sources/SessionHistoryUI/Icons/AppIconArtwork.swift`, run `scripts/render_icons.sh` to update the bundled icon and the previews.
+
+### License
+
+This project is released under the MIT License. See [LICENSE](LICENSE).
+
+ChatGPT, Codex, Claude, Claude Code and Antigravity are trademarks of their respective owners. This is an independent tool, not affiliated with those companies.
