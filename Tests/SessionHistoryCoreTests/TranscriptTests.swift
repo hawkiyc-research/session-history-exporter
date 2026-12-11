@@ -28,6 +28,14 @@ import Testing
         ])
         #expect(block.preview == "Hello")
     }
+
+    @Test func previewDropsMarkdownMarkers() {
+        #expect(MessageBlock.stripInlineMarkdown("**可以**，用 `ls` 查") == "可以，用 ls 查")
+        #expect(MessageBlock.stripInlineMarkdown("## 結論") == "結論")
+        #expect(MessageBlock.stripInlineMarkdown("- 第一點") == "第一點")
+        #expect(MessageBlock.stripInlineMarkdown("見 [說明](https://example.com/a)") == "見 說明")
+        #expect(MessageBlock.stripInlineMarkdown("__init__.py 與 3.14 不變") == "__init__.py 與 3.14 不變")
+    }
 }
 
 @Suite struct ExportDocumentTests {

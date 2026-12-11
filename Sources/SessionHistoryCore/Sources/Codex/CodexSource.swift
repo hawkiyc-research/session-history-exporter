@@ -80,7 +80,9 @@ public struct CodexSource: SessionSource {
                 title: title.isEmpty ? "（無標題）" : title,
                 workspace: row.string(3),
                 createdAt: row.int64(4).map(Date.init(milliseconds:)),
-                updatedAt: row.int64(5).map(Date.init(milliseconds:)),
+                // Codex sorts and dates its sidebar by recency (last interaction), not by updated_at,
+                // which also moves when Codex rewrites metadata in the background.
+                updatedAt: (row.int64(8) ?? row.int64(5)).map(Date.init(milliseconds:)),
                 isArchived: (row.int64(6) ?? 0) != 0,
                 detail: details.isEmpty ? nil : details.joined(separator: " · "),
                 locator: .codex(threadID: id)

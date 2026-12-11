@@ -13,6 +13,7 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
     /// Project / working directory the conversation belongs to, if known.
     public var workspace: String?
     public var createdAt: Date?
+    /// Last activity, the date the source app sorts its sidebar by.
     public var updatedAt: Date?
     public var isArchived: Bool
     /// Extra one-line information for the list (model name, sub-agent count, ...).

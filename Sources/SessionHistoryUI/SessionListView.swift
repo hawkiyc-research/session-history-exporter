@@ -9,7 +9,6 @@ struct SessionListView: View {
         @Bindable var model = model
         content
             .navigationTitle(model.selectedSource?.displayName ?? "對話")
-            .navigationSplitViewColumnWidth(min: 280, ideal: 360)
             .searchable(text: $model.searchText, prompt: "搜尋名稱或目錄")
             .toolbar {
                 ToolbarItemGroup {

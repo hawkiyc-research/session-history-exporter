@@ -11,10 +11,14 @@ public struct RootView: View {
     public var body: some View {
         NavigationSplitView {
             SourceSidebar()
+                .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
         } content: {
+            // Column widths are set on each column's root view.
             SessionListView()
+                .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 520)
         } detail: {
             MessageSelectionView()
+                .navigationSplitViewColumnWidth(min: 520, ideal: 760)
         }
         // Makes the model available to every child view via @Environment(AppModel.self).
         .environment(model)
@@ -49,6 +53,5 @@ struct SourceSidebar: View {
             .tag(kind)
         }
         .navigationTitle("來源")
-        .navigationSplitViewColumnWidth(min: 210, ideal: 240)
     }
 }

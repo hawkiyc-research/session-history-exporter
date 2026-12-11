@@ -47,7 +47,7 @@ enum ExportLabels {
             rows.append(("工作目錄", workspace))
         }
         if session.createdAt != nil { rows.append(("建立時間", ExportDateFormat.display(session.createdAt))) }
-        if session.updatedAt != nil { rows.append(("最後更新", ExportDateFormat.display(session.updatedAt))) }
+        if session.updatedAt != nil { rows.append(("最後活動", ExportDateFormat.display(session.updatedAt))) }
         rows.append(("匯出時間", ExportDateFormat.display(document.exportedAt)))
         rows.append(("匯出範圍", "已選 \(document.selectedBlockCount) / \(document.totalBlockCount) 則"))
         rows.append(("包含內容", document.options.includedCategoryNames.joined(separator: "、")))

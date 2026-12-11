@@ -39,10 +39,25 @@ public struct MessageBlock: Identifiable, Sendable, Equatable {
         let raw = source.map { entry in
             entry.category == .message ? (entry.preview ?? entry.text) : (entry.title ?? entry.text)
         } ?? ""
-        return raw
+        let line = raw
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .first(where: { !$0.isEmpty }) ?? ""
+        return Self.stripInlineMarkdown(line)
+    }
+
+    /// Removes the Markdown markers that make a one-line preview hard to read
+    /// (headings, list bullets, emphasis, inline code, link targets). Export keeps the original text.
+    static func stripInlineMarkdown(_ line: String) -> String {
+        var text = line
+        // "# Title", "> quote", "- item", "* item", "1. item"
+        text = text.replacingOccurrences(of: #"^(#{1,6}\s+|>\s*|[-*+]\s+|\d+\.\s+)"#, with: "", options: .regularExpression)
+        // [label](target) -> label
+        text = text.replacingOccurrences(of: #"\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+        for marker in ["**", "`"] {
+            text = text.replacingOccurrences(of: marker, with: "")
+        }
+        return text.trimmingCharacters(in: .whitespaces)
     }
 
     /// Groups a flat entry list into question / answer blocks.
