@@ -61,15 +61,16 @@ struct ExportFooter: View {
     private func chooseDestinationAndExport() async {
         guard let session = model.selectedSession else { return }
         let format = model.options.format
+        let exportedAt = Date()
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = Exporters.suggestedFileName(for: session, format: format)
+        panel.nameFieldStringValue = Exporters.suggestedFileName(for: session, format: format, exportedAt: exportedAt)
         if let type = UTType(filenameExtension: format.fileExtension) {
             panel.allowedContentTypes = [type]
         }
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        await model.export(to: url)
+        await model.export(to: url, exportedAt: exportedAt)
     }
 }
 

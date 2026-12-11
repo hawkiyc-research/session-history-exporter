@@ -86,7 +86,7 @@ scripts/build_app.sh --install
 4. **在右下角設定輸出。**
    - 「內容選項」：選擇要一併匯出的細節，以及工具輸出的長度上限。
    - 「格式」：選擇輸出格式。
-5. **按「匯出…」**（快捷鍵 ⌘E），選擇存檔位置。匯出完成後，可以按「在 Finder 中顯示」找到檔案。
+5. **按「匯出…」**（快捷鍵 ⌘E），選擇存檔位置。預設檔名是「對話名稱_匯出時間」，時間格式為 `YYYYMMDDHHMMSS`（本地時區），例如 `TopNotch 桌布截斷問題_20261212053012.md`，同一段對話多次匯出也不會互相覆蓋。匯出完成後，可以按「在 Finder 中顯示」找到檔案。
 
 app 會記住上次選的來源、格式和內容選項。
 
@@ -271,7 +271,7 @@ This command does three things:
 4. **Set up the output at the bottom right.**
    - 內容選項 (Content Options): the details to include and the tool output length cap.
    - 格式 (Format): the output format.
-5. **Click 匯出… (Export…)** (⌘E) and choose where to save. After exporting, 在 Finder 中顯示 (Show in Finder) reveals the file.
+5. **Click 匯出… (Export…)** (⌘E) and choose where to save. The default file name is `<conversation name>_<YYYYMMDDHHMMSS>` using the export time in your local time zone, for example `TopNotch 桌布截斷問題_20261212053012.md`, so exporting the same conversation again does not overwrite the earlier file. After exporting, 在 Finder 中顯示 (Show in Finder) reveals the file.
 
 The app remembers the last source, format and content options.
 

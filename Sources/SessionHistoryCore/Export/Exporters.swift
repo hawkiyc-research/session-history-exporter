@@ -15,15 +15,20 @@ public enum Exporters {
         }
     }
 
-    /// Suggested file name: "<title>.<ext>" with characters that are unsafe in file names replaced.
-    public static func suggestedFileName(for session: SessionSummary, format: ExportFormat) -> String {
+    /// Suggested file name: "<title>_<YYYYMMDDHHMMSS>.<ext>", using the export time in the
+    /// local time zone, with characters that are unsafe in file names replaced.
+    public static func suggestedFileName(
+        for session: SessionSummary,
+        format: ExportFormat,
+        exportedAt: Date = Date()
+    ) -> String {
         let forbidden = CharacterSet(charactersIn: "/\\:?%*|\"<>\n\r\t")
         let cleaned = session.title
             .components(separatedBy: forbidden)
             .joined(separator: "_")
             .trimmingCharacters(in: .whitespaces)
         let base = cleaned.isEmpty ? session.sessionID : String(cleaned.prefix(80))
-        return "\(base).\(format.fileExtension)"
+        return "\(base)_\(ExportDateFormat.fileStamp(exportedAt)).\(format.fileExtension)"
     }
 }
 

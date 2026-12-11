@@ -203,8 +203,9 @@ final class AppModel {
         }
     }
 
-    /// Builds the file off the main thread and writes it to `url`.
-    func export(to url: URL) async {
+    /// Builds the file off the main thread and writes it to `url`. `exportedAt` is the time
+    /// shown in the file; pass the one used for the suggested file name so the two match.
+    func export(to url: URL, exportedAt: Date = Date()) async {
         guard let transcript else { return }
         let selected = selectedBlockIDs
         let options = options
@@ -212,7 +213,9 @@ final class AppModel {
         defer { isExporting = false }
         do {
             let data = try await Task.detached(priority: .userInitiated) {
-                let document = ExportDocument(transcript: transcript, selectedBlockIDs: selected, options: options)
+                let document = ExportDocument(
+                    transcript: transcript, selectedBlockIDs: selected, options: options, exportedAt: exportedAt
+                )
                 return try Exporters.exporter(for: options.format).export(document)
             }.value
             try data.write(to: url, options: .atomic)

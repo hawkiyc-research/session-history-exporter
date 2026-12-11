@@ -74,7 +74,33 @@ import Testing
     @Test func replacesUnsafeCharacters() {
         var session = Fixtures.session
         session.title = "a/b:c?"
-        #expect(Exporters.suggestedFileName(for: session, format: .markdown) == "a_b_c_.md")
+        let name = Exporters.suggestedFileName(for: session, format: .markdown, exportedAt: Self.date)
+        #expect(name == "a_b_c__\(Self.stamp).md")
+    }
+
+    @Test func appendsLocalExportTime() {
+        let name = Exporters.suggestedFileName(for: Fixtures.session, format: .csv, exportedAt: Self.date)
+        #expect(name == "測試對話, with _quotes__\(Self.stamp).csv")
+        #expect(Self.stamp.count == 14 && Self.stamp.allSatisfy(\.isNumber))
+    }
+
+    @Test func fallsBackToSessionIDWithoutTitle() {
+        var session = Fixtures.session
+        session.title = "  "
+        let name = Exporters.suggestedFileName(for: session, format: .json, exportedAt: Self.date)
+        #expect(name == "thread-1_\(Self.stamp).json")
+    }
+
+    static let date = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// The expected stamp computed independently with DateFormatter in the local time zone.
+    static var stamp: String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyyMMddHHmmss"
+        return formatter.string(from: date)
     }
 }
 

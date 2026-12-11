@@ -67,6 +67,16 @@ enum ExportDateFormat {
         return date.formatted(style)
     }
 
+    /// e.g. 20261212031245, for file names.
+    static func fileStamp(_ date: Date) -> String {
+        let style = Date.VerbatimFormatStyle(
+            format: "\(year: .padded(4))\(month: .twoDigits)\(day: .twoDigits)\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)",
+            timeZone: .current,
+            calendar: Calendar(identifier: .gregorian)
+        )
+        return date.formatted(style)
+    }
+
     /// e.g. 2026-12-12T03:12:45+08:00
     static func iso8601(_ date: Date?) -> String? {
         guard let date else { return nil }
