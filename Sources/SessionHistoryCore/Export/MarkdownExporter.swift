@@ -33,6 +33,9 @@ public struct MarkdownExporter: DocumentExporter {
                 out += "**\(entry.role.displayName)：**\n\n"
             }
             out += Self.body(entry.text, style: entry.textStyle)
+            if let output = entry.output, !output.isEmpty {
+                out += Self.outputDetails(output)
+            }
         case .reasoning:
             out += "**\(ExportLabels.entryHeading(entry))**\n\n"
             out += Self.blockquote(entry.text)
@@ -43,9 +46,7 @@ public struct MarkdownExporter: DocumentExporter {
                 out += Self.body(entry.text, style: entry.textStyle)
             }
             if let output = entry.output, !output.isEmpty {
-                out += "<details>\n<summary>輸出</summary>\n\n"
-                out += Self.fenced(output, language: "text")
-                out += "\n</details>\n\n"
+                out += Self.outputDetails(output)
             }
         case .subagent:
             let heading = String(repeating: "#", count: min(3 + depth, 6))
@@ -90,6 +91,11 @@ public struct MarkdownExporter: DocumentExporter {
         let fence = String(repeating: "`", count: max(3, longest + 1))
         let trailingNewline = content.hasSuffix("\n") ? "" : "\n"
         return "\(fence)\(language)\n\(content)\(trailingNewline)\(fence)\n"
+    }
+
+    /// Tool or command output, collapsed by default when the Markdown is rendered.
+    static func outputDetails(_ output: String) -> String {
+        "<details>\n<summary>輸出</summary>\n\n" + fenced(output, language: "text") + "\n</details>\n\n"
     }
 
     static func blockquote(_ text: String) -> String {

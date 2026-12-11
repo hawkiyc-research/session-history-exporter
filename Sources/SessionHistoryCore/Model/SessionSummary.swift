@@ -49,8 +49,9 @@ public enum SessionLocator: Hashable, Sendable {
     /// Codex thread id inside the Codex history database.
     case codex(threadID: String)
     /// Claude Code transcript files (JSONL), oldest first. A desktop session that was
-    /// resumed several times spans more than one file.
-    case claudeCode(transcriptPaths: [String])
+    /// resumed several times spans more than one file; `forkPoints` maps a CLI session id to
+    /// the line uuid the next file continued from (later lines of that file were rewound away).
+    case claudeCode(transcriptPaths: [String], forkPoints: [String: String] = [:])
     /// Antigravity per-conversation SQLite database.
     case antigravity(databasePath: String)
 }

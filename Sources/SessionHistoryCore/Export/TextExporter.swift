@@ -38,6 +38,10 @@ public struct TextExporter: DocumentExporter {
 
         if entry.category == .message && depth == 0 {
             write(entry.text)
+            if let output = entry.output, !output.isEmpty {
+                write("（輸出）")
+                write(output)
+            }
             out += "\n"
             return
         }
