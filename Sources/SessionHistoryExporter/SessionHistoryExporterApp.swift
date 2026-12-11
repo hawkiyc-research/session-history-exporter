@@ -12,6 +12,11 @@ struct SessionHistoryExporterApp: App {
                 .frame(minWidth: 960, minHeight: 600)
         }
         .defaultSize(width: 1320, height: 820)
+
+        // Adds the app menu's 設定… item (⌘,) and its window.
+        Settings {
+            SettingsView()
+        }
     }
 }
 
@@ -21,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate()
+        AppIconManager.applySavedIcon()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

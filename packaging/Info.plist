@@ -6,6 +6,8 @@
     <string>zh-Hant</string>
     <key>CFBundleExecutable</key>
     <string>SessionHistoryExporter</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>local.sessionhistory.exporter</string>
     <key>CFBundleInfoDictionaryVersion</key>
