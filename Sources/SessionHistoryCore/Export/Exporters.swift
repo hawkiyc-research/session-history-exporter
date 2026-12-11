@@ -54,3 +54,23 @@ enum ExportLabels {
         return rows
     }
 }
+
+/// Text clean-up for the human-readable formats (Markdown, Text, CSV).
+enum ExportText {
+    /// Replaces control characters other than tab, line feed and carriage return with
+    /// U+FFFD. Tool output can hold raw binary (a fetched PDF, say); NUL and similar bytes
+    /// make editors treat the file as binary and some spreadsheet apps cut fields short.
+    /// JSON keeps the original text because its encoder escapes these characters.
+    static func replacingControlCharacters(_ text: String) -> String {
+        func isControl(_ scalar: Unicode.Scalar) -> Bool {
+            (scalar.value < 0x20 && scalar != "\t" && scalar != "\n" && scalar != "\r") || scalar.value == 0x7F
+        }
+        guard text.unicodeScalars.contains(where: isControl) else { return text }
+        var scalars = String.UnicodeScalarView()
+        scalars.reserveCapacity(text.unicodeScalars.count)
+        for scalar in text.unicodeScalars {
+            scalars.append(isControl(scalar) ? "\u{FFFD}" : scalar)
+        }
+        return String(scalars)
+    }
+}

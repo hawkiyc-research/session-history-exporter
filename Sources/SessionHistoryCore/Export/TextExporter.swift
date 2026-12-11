@@ -25,7 +25,7 @@ public struct TextExporter: DocumentExporter {
             }
             out += "\n"
         }
-        return Data(out.utf8)
+        return Data(ExportText.replacingControlCharacters(out).utf8)
     }
 
     private func render(_ entry: TranscriptEntry, depth: Int, into out: inout String) {

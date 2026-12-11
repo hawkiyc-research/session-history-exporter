@@ -18,8 +18,9 @@ public struct CSVExporter: DocumentExporter {
             }
         }
         let body = rows.map { $0.map(Self.escape).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"
+        let cleaned = ExportText.replacingControlCharacters(body)
         var data = Data([0xEF, 0xBB, 0xBF])
-        data.append(Data(body.utf8))
+        data.append(Data(cleaned.utf8))
         return data
     }
 
@@ -50,10 +51,13 @@ public struct CSVExporter: DocumentExporter {
     }
 
     /// Quotes a field when it contains a delimiter, quote or line break; doubles embedded quotes.
+    ///
+    /// Works on Unicode scalars: in Swift a quote followed by a combining mark (common in
+    /// binary data shown as text) is one Character that is not equal to `"`, and a
+    /// non-literal search treats it as one unit too, so such quotes would be missed.
     static func escape(_ field: String) -> String {
-        // "\r\n" is a single Character in Swift, so check isNewline rather than comparing to "\n".
-        let needsQuoting = field.contains { $0 == "," || $0 == "\"" || $0.isNewline }
+        let needsQuoting = field.unicodeScalars.contains { "\",\r\n".unicodeScalars.contains($0) }
         guard needsQuoting else { return field }
-        return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"", options: .literal) + "\""
     }
 }

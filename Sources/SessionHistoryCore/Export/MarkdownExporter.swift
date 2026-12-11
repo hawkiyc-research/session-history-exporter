@@ -23,7 +23,7 @@ public struct MarkdownExporter: DocumentExporter {
                 render(entry, depth: 0, into: &out)
             }
         }
-        return Data(out.utf8)
+        return Data(ExportText.replacingControlCharacters(out).utf8)
     }
 
     private func render(_ entry: TranscriptEntry, depth: Int, into out: inout String) {
@@ -86,8 +86,9 @@ public struct MarkdownExporter: DocumentExporter {
     static func fenced(_ content: String, language: String) -> String {
         var longest = 0
         var current = 0
-        for character in content {
-            if character == "`" {
+        // Scalars, not Characters: a backtick followed by a combining mark still counts.
+        for scalar in content.unicodeScalars {
+            if scalar == "`" {
                 current += 1
                 longest = max(longest, current)
             } else {
@@ -111,13 +112,13 @@ public struct MarkdownExporter: DocumentExporter {
 
     static func attributesLine(_ attributes: [EntryAttribute]) -> String {
         guard !attributes.isEmpty else { return "" }
-        let parts = attributes.map { "\($0.key)：`\($0.value.replacingOccurrences(of: "`", with: "'"))`" }
+        let parts = attributes.map { "\($0.key)：`\($0.value.replacingOccurrences(of: "`", with: "'", options: .literal))`" }
         return parts.joined(separator: " · ") + "\n\n"
     }
 
     static func tableCell(_ value: String) -> String {
         value
-            .replacingOccurrences(of: "|", with: "\\|")
+            .replacingOccurrences(of: "|", with: "\\|", options: .literal)
             .replacingOccurrences(of: "\r\n", with: "<br>")
             .replacingOccurrences(of: "\n", with: "<br>")
     }

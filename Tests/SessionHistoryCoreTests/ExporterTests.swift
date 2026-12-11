@@ -77,3 +77,58 @@ import Testing
         #expect(Exporters.suggestedFileName(for: session, format: .markdown) == "a_b_c_.md")
     }
 }
+
+/// Tool output can contain raw binary (for example a fetched PDF): quotes or backticks
+/// followed by combining marks, NUL and other control characters.
+@Suite struct ExportRobustnessTests {
+    static func document(output: String) -> ExportDocument {
+        let transcript = Transcript(session: Fixtures.session, entries: [
+            TranscriptEntry(id: "u", role: .user, category: .message, text: "問題"),
+            TranscriptEntry(id: "t", role: .tool, category: .toolCall, title: "讀取網頁", text: "https://example.com/a.pdf",
+                            textStyle: .plain, output: output),
+        ])
+        return ExportDocument(transcript: transcript, selectedBlockIDs: Set(transcript.blocks.map(\.id)),
+                              options: ExportOptions(), exportedAt: Date(timeIntervalSince1970: 1_800_001_000))
+    }
+
+    /// `"` + U+0301 is a single Character in Swift; the quote must still be doubled.
+    @Test func csvEscapesQuotesInsideGraphemeClusters() {
+        #expect(CSVExporter.escape("a\"\u{0301}b") == "\"a\"\"\u{0301}b\"")
+        #expect(CSVExporter.escape("x,\u{0301}y") == "\"x,\u{0301}y\"")
+    }
+
+    @Test func csvRowsStayAlignedWithBinaryOutput() throws {
+        let data = try CSVExporter().export(Self.document(output: "%PDF\u{0}\"\u{0301}, \"x\"\r\n\u{1}end"))
+        let text = Fixtures.string(data.dropFirst(3))
+        #expect(!text.unicodeScalars.contains { $0.value < 0x20 && !"\t\n\r".unicodeScalars.contains($0) })
+        // Header plus two entries, each row ends with CRLF outside quotes.
+        #expect(Self.csvRecordCount(text) == 3)
+    }
+
+    @Test func fenceCountsBackticksInsideGraphemeClusters() {
+        #expect(MarkdownExporter.fenced("```\u{0301}", language: "").hasPrefix("````\n"))
+    }
+
+    @Test func readableFormatsReplaceControlCharactersButJSONKeepsThem() throws {
+        let document = Self.document(output: "a\u{0}b\u{7}c\u{7F}d\te")
+        for exporter in [MarkdownExporter() as any DocumentExporter, TextExporter(), CSVExporter()] {
+            let text = Fixtures.string(try exporter.export(document))
+            #expect(text.contains("a\u{FFFD}b\u{FFFD}c\u{FFFD}d\te"))
+        }
+        let json = Fixtures.string(try JSONExporter().export(document))
+        #expect(json.contains("a\\u0000b\\u0007c\u{7F}d\\te"))
+    }
+
+    /// Counts CSV records the way a spreadsheet does: CRLF ends a record only outside quotes.
+    static func csvRecordCount(_ text: String) -> Int {
+        var records = 0
+        var inQuotes = false
+        var previous: Unicode.Scalar?
+        for scalar in text.unicodeScalars {
+            if scalar == "\"" { inQuotes.toggle() }
+            if scalar == "\n", previous == "\r", !inQuotes { records += 1 }
+            previous = scalar
+        }
+        return records
+    }
+}
