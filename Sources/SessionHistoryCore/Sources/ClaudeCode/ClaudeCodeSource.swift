@@ -178,7 +178,7 @@ public struct ClaudeCodeSource: SessionSource {
         for data in head {
             guard let line = JSONValue.object(data) else { continue }
             if cwd == nil { cwd = line["cwd"] as? String }
-            if created == nil { created = (line["timestamp"] as? String).flatMap(ClaudeCodeLineParser.parseDate) }
+            if created == nil { created = (line["timestamp"] as? String).flatMap(TextHelpers.parseISODate) }
             if firstPrompt == nil, line["type"] as? String == "user", line["isMeta"] as? Bool != true {
                 var parser = ClaudeCodeLineParser(subagents: [:])
                 parser.consume(line)
@@ -323,7 +323,7 @@ public struct ClaudeCodeSource: SessionSource {
             try await loadSubagent(slot.file, depth: depth + 1, workers: workers)
         }
         for (slot, child) in zip(slots, children) {
-            transcript.entries[slot.entryIndex].children = child.entries
+            transcript.entries[slot.entryIndex].attachSubagentConversation(child.entries)
             transcript.warnings.append(contentsOf: child.warnings)
         }
         return transcript

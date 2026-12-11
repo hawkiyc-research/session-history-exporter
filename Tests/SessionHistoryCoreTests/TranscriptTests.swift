@@ -86,4 +86,11 @@ import Testing
         #expect(tool.output?.hasPrefix(String(repeating: "x", count: 10) + "\n…") == true)
         #expect(tool.text.contains("已截斷"))
     }
+
+    @Test func systemOnlyBlockPreviewShowsDetail() {
+        let error = TranscriptEntry(id: "e", role: .system, category: .system, title: "錯誤",
+                                    text: "\nIndividual quota reached.\nmore", textStyle: .plain)
+        let blocks = MessageBlock.group([error])
+        #expect(blocks.first?.preview == "錯誤：Individual quota reached.")
+    }
 }

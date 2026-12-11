@@ -115,6 +115,16 @@ public struct TranscriptEntry: Identifiable, Sendable, Equatable {
         self.children = children
     }
 
+    /// Attaches a sub-agent's conversation. When it opens with the same task text that this
+    /// entry already shows, this entry's copy is dropped so the task appears once.
+    mutating func attachSubagentConversation(_ conversation: [TranscriptEntry]) {
+        children.append(contentsOf: conversation)
+        if let first = children.first, first.isUserMessage,
+           first.text.trimmingCharacters(in: .whitespacesAndNewlines) == text.trimmingCharacters(in: .whitespacesAndNewlines) {
+            text = ""
+        }
+    }
+
     /// True for the entries that start a new "question" row.
     public var isUserMessage: Bool { role == .user && category == .message }
 

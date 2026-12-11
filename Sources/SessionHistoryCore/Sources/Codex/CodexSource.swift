@@ -144,7 +144,7 @@ public struct CodexSource: SessionSource {
                 parsed.entries[slot.entryIndex].text = Self.missingSubagentNote
                 missing += 1
             } else {
-                parsed.entries[slot.entryIndex].children = child.entries
+                parsed.entries[slot.entryIndex].attachSubagentConversation(child.entries)
             }
             parsed.warnings.append(contentsOf: child.warnings)
         }

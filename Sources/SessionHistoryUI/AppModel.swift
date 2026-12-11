@@ -70,7 +70,7 @@ final class AppModel {
     }
 
     nonisolated static func defaultSources() -> [any SessionSource] {
-        [CodexSource(), ClaudeCodeSource()]
+        [CodexSource(), ClaudeCodeSource(), AntigravitySource()]
     }
 
     // MARK: - Sessions

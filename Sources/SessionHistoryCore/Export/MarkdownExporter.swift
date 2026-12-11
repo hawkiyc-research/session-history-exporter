@@ -38,7 +38,10 @@ public struct MarkdownExporter: DocumentExporter {
             }
         case .reasoning:
             out += "**\(ExportLabels.entryHeading(entry))**\n\n"
-            out += Self.blockquote(entry.text)
+            out += Self.attributesLine(entry.attributes)
+            if !entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                out += Self.blockquote(entry.text)
+            }
         case .toolCall, .fileChange:
             out += "**\(ExportLabels.entryHeading(entry))**\n\n"
             out += Self.attributesLine(entry.attributes)
@@ -61,7 +64,10 @@ public struct MarkdownExporter: DocumentExporter {
             out += "*（子代理結束：\(Self.singleLine(entry.title ?? ""))）*\n\n"
         case .system:
             out += "**\(ExportLabels.entryHeading(entry))**\n\n"
-            out += Self.blockquote(entry.text)
+            out += Self.attributesLine(entry.attributes)
+            if !entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                out += Self.blockquote(entry.text)
+            }
         }
     }
 

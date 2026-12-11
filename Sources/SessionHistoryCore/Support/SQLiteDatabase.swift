@@ -19,6 +19,7 @@ public enum SQLiteError: Error, LocalizedError {
 enum SQLiteValue {
     case text(String)
     case integer(Int64)
+    case blob(Data)
 }
 
 /// Minimal wrapper around the system SQLite library. One instance must stay on one
@@ -63,6 +64,10 @@ final class SQLiteDatabase {
             switch parameter {
             case .text(let value): sqlite3_bind_text(statement, index, value, -1, transient)
             case .integer(let value): sqlite3_bind_int64(statement, index, value)
+            case .blob(let value):
+                _ = value.withUnsafeBytes { buffer in
+                    sqlite3_bind_blob(statement, index, buffer.baseAddress, Int32(buffer.count), transient)
+                }
             }
         }
 

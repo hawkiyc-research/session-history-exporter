@@ -48,7 +48,7 @@ struct ClaudeCodeLineParser {
 
     mutating func consume(_ line: [String: Any]) {
         let uuid = line["uuid"] as? String ?? UUID().uuidString
-        let date = (line["timestamp"] as? String).flatMap(Self.parseDate)
+        let date = (line["timestamp"] as? String).flatMap(TextHelpers.parseISODate)
         switch line["type"] as? String {
         case "user": consumeUser(line, uuid: uuid, date: date)
         case "assistant": consumeAssistant(line, uuid: uuid, date: date)
@@ -244,7 +244,7 @@ struct ClaudeCodeLineParser {
                                     text: string("command") ?? "", textStyle: .code(language: "bash"), attributes: attributes)
         case "Edit", "MultiEdit":
             let edits = name == "Edit" ? [input] : (input["edits"] as? [[String: Any]] ?? [])
-            let diff = edits.map { Self.simpleDiff(old: $0["old_string"] as? String ?? "", new: $0["new_string"] as? String ?? "") }
+            let diff = edits.map { TextHelpers.simpleDiff(old: $0["old_string"] as? String ?? "", new: $0["new_string"] as? String ?? "") }
                 .joined(separator: "\n")
             entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .fileChange,
                                     title: string("file_path") ?? "", text: diff, textStyle: .code(language: "diff"),
@@ -252,7 +252,7 @@ struct ClaudeCodeLineParser {
         case "Write":
             entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .fileChange,
                                     title: string("file_path") ?? "", text: string("content") ?? "",
-                                    textStyle: .code(language: Self.language(forPath: string("file_path") ?? "")),
+                                    textStyle: .code(language: TextHelpers.language(forPath: string("file_path") ?? "")),
                                     attributes: [EntryAttribute("類型", "寫入")])
         case "NotebookEdit":
             entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .fileChange,
@@ -332,7 +332,7 @@ struct ClaudeCodeLineParser {
                 if block["type"] as? String == "image" { images += 1 }
             }
         }
-        let stamp = (attachment["timestamp"] as? String).flatMap(Self.parseDate) ?? date
+        let stamp = (attachment["timestamp"] as? String).flatMap(TextHelpers.parseISODate) ?? date
         consumePrompt(textParts: parts, imageCount: images, origin: origin, uuid: uuid, date: stamp)
     }
 
@@ -412,13 +412,6 @@ struct ClaudeCodeLineParser {
         }.joined(separator: "\n")
     }
 
-    static func simpleDiff(old: String, new: String) -> String {
-        func prefixed(_ text: String, _ mark: String) -> [String] {
-            text.isEmpty ? [] : text.components(separatedBy: "\n").map { mark + $0 }
-        }
-        return (prefixed(old, "-") + prefixed(new, "+")).joined(separator: "\n")
-    }
-
     /// Unified diff text from Claude Code's `structuredPatch` hunks.
     static func unifiedDiff(_ hunks: [[String: Any]]) -> String {
         hunks.map { hunk in
@@ -426,20 +419,5 @@ struct ClaudeCodeLineParser {
             let lines = hunk["lines"] as? [String] ?? []
             return ([header] + lines).joined(separator: "\n")
         }.joined(separator: "\n")
-    }
-
-    static func language(forPath path: String) -> String {
-        let ext = (path as NSString).pathExtension.lowercased()
-        let map = ["py": "python", "swift": "swift", "js": "javascript", "ts": "typescript", "tsx": "tsx",
-                   "sh": "bash", "md": "markdown", "json": "json", "yml": "yaml", "yaml": "yaml",
-                   "toml": "toml", "html": "html", "css": "css", "sql": "sql", "rs": "rust", "go": "go"]
-        return map[ext] ?? ""
-    }
-
-    static func parseDate(_ text: String) -> Date? {
-        if let date = try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) {
-            return date
-        }
-        return try? Date(text, strategy: Date.ISO8601FormatStyle())
     }
 }

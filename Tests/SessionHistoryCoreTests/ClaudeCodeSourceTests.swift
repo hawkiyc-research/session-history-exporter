@@ -138,7 +138,7 @@ final class ClaudeFixture {
 
         let agent = entries[6]
         #expect(agent.category == .subagent && agent.title == "檢查程式")
-        #expect(agent.output == nil)
+        #expect(agent.output == nil && agent.text.isEmpty)
         #expect(agent.children.map(\.text) == ["請檢查 a.py", "a.py 沒問題"])
 
         #expect(entries[7].isUserMessage && entries[7].text == "插隊的訊息")

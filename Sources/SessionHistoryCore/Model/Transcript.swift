@@ -36,8 +36,17 @@ public struct MessageBlock: Identifiable, Sendable, Equatable {
     public var preview: String {
         let source = entries.first(where: { $0.category == .message })
             ?? entries.first
-        let raw = source.map { entry in
-            entry.category == .message ? (entry.preview ?? entry.text) : (entry.title ?? entry.text)
+        let raw = source.map { entry -> String in
+            if entry.category == .message { return entry.preview ?? entry.text }
+            // A block without a message (an error, a sub-agent): its title plus the first line of its text.
+            let detail = entry.text.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .first(where: { !$0.isEmpty })
+            switch (entry.title, detail) {
+            case (let title?, let detail?) where entry.category == .system: return "\(title)：\(detail)"
+            case (let title?, _): return title
+            default: return entry.text
+            }
         } ?? ""
         let line = raw
             .split(whereSeparator: \.isNewline)
