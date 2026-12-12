@@ -30,7 +30,9 @@ struct BlockRow: View {
                 Text(title)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .frame(width: 58, alignment: .leading)
+                    .lineLimit(1)
+                    // "Question 1234" needs more room than "問題 1234".
+                    .frame(width: AppLanguage.current == .english ? 82 : 58, alignment: .leading)
 
                 Text(block.preview.isEmpty ? tr("（無文字）", "(No text)") : block.preview)
                     .lineLimit(1)

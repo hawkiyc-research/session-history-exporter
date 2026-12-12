@@ -14,7 +14,7 @@ public struct SettingsView: View {
     public var body: some View {
         Form {
             Section {
-                Picker(tr("介面語言", "Language"), selection: $languageSettings.preference) {
+                Picker(tr("介面語言", "Interface language"), selection: $languageSettings.preference) {
                     ForEach(LanguagePreference.allCases) { preference in
                         Text(name(of: preference)).tag(preference)
                     }
@@ -25,8 +25,8 @@ public struct SettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if languageSettings.needsRelaunchForMenus {
-                    Label(tr("選單列會在重新開啟 app 後換成\(languageSettings.language.nativeName)。",
-                             "The menu bar switches to \(languageSettings.language.nativeName) after you reopen the app."),
+                    Label(tr("選單列、視窗標題等 macOS 內建的文字，會在重新開啟 app 後換成\(languageSettings.language.nativeName)。",
+                             "The menu bar, window titles and other text provided by macOS switch to \(languageSettings.language.nativeName) after you reopen the app."),
                           systemImage: "arrow.clockwise.circle")
                         .font(.caption)
                         .foregroundStyle(.secondary)

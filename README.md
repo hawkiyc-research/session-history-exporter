@@ -102,8 +102,8 @@ app 會記住上次選的來源、格式和內容選項。
 
 ### 介面語言
 
-1. 開啟「設定⋯」（快捷鍵 ⌘,），在「語言」選擇「跟隨系統」「繁體中文」或「English」。
-2. app 裡的文字和匯出檔裡的標籤會立即切換。選單列等由 macOS 提供的項目，會在重新開啟 app 後切換。
+1. 開啟「設定⋯」（快捷鍵 ⌘,），在「語言」區塊的「介面語言」選擇「跟隨系統」「繁體中文」或「English」。
+2. app 裡的文字和匯出檔裡的標籤會立即切換。選單列、視窗標題等由 macOS 提供的文字，會在重新開啟 app 後切換。
 3. 「跟隨系統」會依照 macOS「系統設定 → 一般 → 語言與地區」裡的偏好語言順序，選第一個支援的語言；都不支援時使用英文。
 
 對話內容本身不會被翻譯，只有 app 產生的文字會切換。
@@ -299,8 +299,8 @@ The app remembers the last source, format and content options.
 
 ### Interface language
 
-1. Open Settings… (⌘,) and under Language choose System, 繁體中文 (Traditional Chinese) or English.
-2. Text in the app and labels in exported files switch right away. Menu bar items and other text supplied by macOS switch after you reopen the app.
+1. Open Settings… (⌘,) and under Language set Interface language to System, 繁體中文 (Traditional Chinese) or English.
+2. Text in the app and labels in exported files switch right away. The menu bar, window titles and other text supplied by macOS switch after you reopen the app.
 3. System picks the first supported language in the preferred-language order of macOS (System Settings → General → Language & Region), and English when none is supported.
 
 Conversation content itself is never translated; only the text the app writes changes.
