@@ -8,7 +8,7 @@ public struct MarkdownExporter: DocumentExporter {
     public func export(_ document: ExportDocument) throws -> Data {
         var out = ""
         out += "# \(Self.singleLine(document.session.title))\n\n"
-        out += "| 項目 | 內容 |\n|---|---|\n"
+        out += tr("| 項目 | 內容 |\n|---|---|\n", "| Field | Value |\n|---|---|\n")
         for (key, value) in ExportLabels.metadataRows(document) {
             out += "| \(key) | \(Self.tableCell(value)) |\n"
         }
@@ -30,7 +30,7 @@ public struct MarkdownExporter: DocumentExporter {
         switch entry.category {
         case .message:
             if depth > 0 {
-                out += "**\(entry.role.displayName)：**\n\n"
+                out += tr("**\(entry.role.displayName)：**\n\n", "**\(entry.role.displayName):**\n\n")
             }
             out += Self.body(entry.text, style: entry.textStyle)
             if let output = entry.output, !output.isEmpty {
@@ -61,7 +61,7 @@ public struct MarkdownExporter: DocumentExporter {
             for child in entry.children {
                 render(child, depth: depth + 1, into: &out)
             }
-            out += "*（子代理結束：\(Self.singleLine(entry.title ?? ""))）*\n\n"
+            out += tr("*（子代理結束：\(Self.singleLine(entry.title ?? ""))）*\n\n", "*(End of sub-agent: \(Self.singleLine(entry.title ?? "")))*\n\n")
         case .system:
             out += "**\(ExportLabels.entryHeading(entry))**\n\n"
             out += Self.attributesLine(entry.attributes)
@@ -102,7 +102,7 @@ public struct MarkdownExporter: DocumentExporter {
 
     /// Tool or command output, collapsed by default when the Markdown is rendered.
     static func outputDetails(_ output: String) -> String {
-        "<details>\n<summary>輸出</summary>\n\n" + fenced(output, language: "text") + "\n</details>\n\n"
+        tr("<details>\n<summary>輸出</summary>\n\n", "<details>\n<summary>Output</summary>\n\n") + fenced(output, language: "text") + "\n</details>\n\n"
     }
 
     static func blockquote(_ text: String) -> String {
@@ -112,7 +112,7 @@ public struct MarkdownExporter: DocumentExporter {
 
     static func attributesLine(_ attributes: [EntryAttribute]) -> String {
         guard !attributes.isEmpty else { return "" }
-        let parts = attributes.map { "\($0.key)：`\($0.value.replacingOccurrences(of: "`", with: "'", options: .literal))`" }
+        let parts = attributes.map { tr("\($0.key)：`\($0.value.replacingOccurrences(of: "`", with: "'", options: .literal))`", "\($0.key): `\($0.value.replacingOccurrences(of: "`", with: "'", options: .literal))`") }
         return parts.joined(separator: " · ") + "\n\n"
     }
 

@@ -16,7 +16,7 @@ enum JSONLines {
     /// simply fails to parse later).
     static func forEachLine(at path: String, _ body: (Data, LineRange) throws -> Void) throws {
         guard let handle = FileHandle(forReadingAtPath: path) else {
-            throw SourceError.readFailed(detail: "無法開啟 \(path)")
+            throw SourceError.readFailed(detail: tr("無法開啟 \(path)", "Could not open \(path)"))
         }
         defer { try? handle.close() }
 
@@ -46,7 +46,7 @@ enum JSONLines {
     /// Reads the given lines (in the order given) without scanning the rest of the file.
     static func readLines(at path: String, ranges: [LineRange]) throws -> [Data] {
         guard let handle = FileHandle(forReadingAtPath: path) else {
-            throw SourceError.readFailed(detail: "無法開啟 \(path)")
+            throw SourceError.readFailed(detail: tr("無法開啟 \(path)", "Could not open \(path)"))
         }
         defer { try? handle.close() }
         return try ranges.map { range in

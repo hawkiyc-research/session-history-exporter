@@ -1,4 +1,5 @@
 import AppKit
+import SessionHistoryCore
 
 /// Applies and remembers the icon chosen in Settings.
 ///
@@ -32,7 +33,7 @@ public enum AppIconManager {
         if await writeBundleIcon(style, bundle: bundle) {
             return nil
         }
-        return "無法變更 app 檔案上的圖示（可能沒有寫入 \(bundle.deletingLastPathComponent().path) 的權限），目前只有 app 開著時，Dock 會顯示新圖示。"
+        return tr("無法變更 app 檔案上的圖示（可能沒有寫入 \(bundle.deletingLastPathComponent().path) 的權限），目前只有 app 開著時，Dock 會顯示新圖示。", "Could not change the icon on the app file (writing to \(bundle.deletingLastPathComponent().path) may not be allowed). The Dock shows the new icon only while the app is open.")
     }
 
     private static func showInDock(_ style: AppIconStyle) {

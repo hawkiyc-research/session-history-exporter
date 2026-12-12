@@ -50,7 +50,7 @@ public struct ExportDocument: Sendable {
     static func truncate(_ text: String, to limit: Int) -> String {
         guard limit > 0, text.count > limit else { return text }
         let kept = text.prefix(limit)
-        return "\(kept)\n…（已截斷，原長度 \(text.count) 字元）"
+        return tr("\(kept)\n…（已截斷，原長度 \(text.count) 字元）", "\(kept)\n… (truncated, originally \(text.count) characters)")
     }
 }
 

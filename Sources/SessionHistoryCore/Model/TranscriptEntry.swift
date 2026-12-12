@@ -9,10 +9,10 @@ public enum EntryRole: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .user: "使用者"
-        case .assistant: "助理"
-        case .tool: "工具"
-        case .system: "系統"
+        case .user: tr("使用者", "User")
+        case .assistant: tr("助理", "Assistant")
+        case .tool: tr("工具", "Tool")
+        case .system: tr("系統", "System")
         }
     }
 }
@@ -38,12 +38,12 @@ public enum ContentCategory: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .message: "訊息"
-        case .reasoning: "推理"
-        case .toolCall: "工具呼叫與指令輸出"
-        case .fileChange: "檔案修改內容"
-        case .subagent: "子代理對話"
-        case .system: "系統訊息與錯誤"
+        case .message: tr("訊息", "Messages")
+        case .reasoning: tr("推理", "Reasoning")
+        case .toolCall: tr("工具呼叫與指令輸出", "Tool calls and command output")
+        case .fileChange: tr("檔案修改內容", "File changes")
+        case .subagent: tr("子代理對話", "Sub-agent conversations")
+        case .system: tr("系統訊息與錯誤", "System messages and errors")
         }
     }
 }
@@ -133,13 +133,13 @@ public struct TranscriptEntry: Identifiable, Sendable, Equatable {
         let kind: String
         switch category {
         case .message: kind = role.displayName
-        case .reasoning: kind = "推理"
-        case .toolCall: kind = "工具呼叫"
-        case .fileChange: kind = "檔案修改"
-        case .subagent: kind = "子代理"
-        case .system: kind = "系統訊息"
+        case .reasoning: kind = tr("推理", "Reasoning")
+        case .toolCall: kind = tr("工具呼叫", "Tool call")
+        case .fileChange: kind = tr("檔案修改", "File change")
+        case .subagent: kind = tr("子代理", "Sub-agent")
+        case .system: kind = tr("系統訊息", "System message")
         }
         guard let title, !title.isEmpty else { return kind }
-        return "\(kind)：\(title)"
+        return tr("\(kind)：\(title)", "\(kind): \(title)")
     }
 }

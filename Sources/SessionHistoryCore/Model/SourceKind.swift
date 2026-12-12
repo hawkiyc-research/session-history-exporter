@@ -14,8 +14,8 @@ public enum SourceKind: String, CaseIterable, Codable, Sendable, Identifiable {
     /// Name shown in the sidebar.
     public var displayName: String {
         switch self {
-        case .codex: "ChatGPT（Codex）"
-        case .claudeCode: "Claude（Claude Code）"
+        case .codex: tr("ChatGPT（Codex）", "ChatGPT (Codex)")
+        case .claudeCode: tr("Claude（Claude Code）", "Claude (Claude Code)")
         case .antigravity: "Antigravity"
         }
     }

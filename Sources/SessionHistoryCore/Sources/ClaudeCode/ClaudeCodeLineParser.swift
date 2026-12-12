@@ -67,7 +67,7 @@ struct ClaudeCodeLineParser {
 
         if line["isCompactSummary"] as? Bool == true {
             let summary = Self.stripSystemReminders(Self.plainText(content)).trimmingCharacters(in: .whitespacesAndNewlines)
-            addSystem(uuid, date, title: "對話壓縮摘要", text: summary)
+            addSystem(uuid, date, title: tr("對話壓縮摘要", "Conversation compaction summary"), text: summary)
             return
         }
 
@@ -96,10 +96,10 @@ struct ClaudeCodeLineParser {
 
         switch origin {
         case "task-notification":
-            addSystem(uuid, date, title: "背景工作通知", text: cleaned, style: .code(language: "xml"))
+            addSystem(uuid, date, title: tr("背景工作通知", "Background task notification"), text: cleaned, style: .code(language: "xml"))
             return
         case "peer":
-            addSystem(uuid, date, title: "其他對話或子代理傳來的訊息", text: cleaned)
+            addSystem(uuid, date, title: tr("其他對話或子代理傳來的訊息", "Message from another conversation or sub-agent"), text: cleaned)
             return
         default:
             break
@@ -110,7 +110,7 @@ struct ClaudeCodeLineParser {
             // (no human origin) they report events such as a side session finishing.
             let reminder = Self.reminderText(raw)
             if origin != "human", !reminder.isEmpty {
-                addSystem(uuid, date, title: "系統提醒", text: reminder)
+                addSystem(uuid, date, title: tr("系統提醒", "System reminder"), text: reminder)
             }
             return
         }
@@ -123,7 +123,7 @@ struct ClaudeCodeLineParser {
                 id: uuid, timestamp: date, role: .user, category: .message,
                 text: command, textStyle: .code(language: "bash"),
                 output: output.isEmpty ? nil : output,
-                attributes: [EntryAttribute("類型", "使用者在終端機執行的指令")],
+                attributes: [EntryAttribute(tr("類型", "Type"), tr("使用者在終端機執行的指令", "Command the user ran in the terminal"))],
                 preview: "$ " + (command.split(whereSeparator: \.isNewline).first.map(String.init) ?? command)
             ))
             return
@@ -131,35 +131,35 @@ struct ClaudeCodeLineParser {
         if cleaned.hasPrefix("<command-name>") {
             let name = Self.tag("command-name", in: cleaned) ?? ""
             let args = Self.tag("command-args", in: cleaned) ?? ""
-            addSystem(uuid, date, title: "指令：\(name)", text: args)
+            addSystem(uuid, date, title: tr("指令：\(name)", "Command: \(name)"), text: args)
             return
         }
         if cleaned.hasPrefix("<local-command-stdout>") {
-            addSystem(uuid, date, title: "指令輸出", text: Self.tag("local-command-stdout", in: cleaned) ?? cleaned)
+            addSystem(uuid, date, title: tr("指令輸出", "Command output"), text: Self.tag("local-command-stdout", in: cleaned) ?? cleaned)
             return
         }
         if cleaned.hasPrefix("<local-command-caveat>") { return }
         if cleaned.hasPrefix("[Request interrupted by user") {
-            addSystem(uuid, date, title: "使用者中斷", text: cleaned)
+            addSystem(uuid, date, title: tr("使用者中斷", "Interrupted by user"), text: cleaned)
             return
         }
         if cleaned.hasPrefix("<task-notification>") {
-            addSystem(uuid, date, title: "背景工作通知", text: cleaned, style: .code(language: "xml"))
+            addSystem(uuid, date, title: tr("背景工作通知", "Background task notification"), text: cleaned, style: .code(language: "xml"))
             return
         }
         if cleaned.hasPrefix("<side-sessions-event") {
             // The desktop app reports that a session started from this one finished a turn.
-            addSystem(uuid, date, title: "其他對話的狀態通知", text: cleaned, style: .code(language: "xml"))
+            addSystem(uuid, date, title: tr("其他對話的狀態通知", "Status notification from another conversation"), text: cleaned, style: .code(language: "xml"))
             return
         }
         if cleaned.hasPrefix("<cross-session-message") || cleaned.hasPrefix("<agent-message") {
-            addSystem(uuid, date, title: "其他對話或子代理傳來的訊息", text: cleaned)
+            addSystem(uuid, date, title: tr("其他對話或子代理傳來的訊息", "Message from another conversation or sub-agent"), text: cleaned)
             return
         }
 
         var text = Self.convertPastedContent(cleaned)
         if imageCount > 0 {
-            let images = Array(repeating: "[圖片：內嵌圖片，未匯出]", count: imageCount).joined(separator: "\n")
+            let images = Array(repeating: tr("[圖片：內嵌圖片，未匯出]", "[Image: embedded image, not exported]"), count: imageCount).joined(separator: "\n")
             text = text.isEmpty ? images : text + "\n\n" + images
         }
         entries.append(TranscriptEntry(id: uuid, timestamp: date, role: .user, category: .message, text: text,
@@ -184,13 +184,13 @@ struct ClaudeCodeLineParser {
                 entries[index].textStyle = .code(language: "diff")
             }
             if entries[index].category == .fileChange, let kind = structured["type"] as? String {
-                let label = kind == "create" ? "新增" : (kind == "update" ? "修改" : kind)
-                entries[index].attributes.removeAll { $0.key == "類型" }
-                entries[index].attributes.insert(EntryAttribute("類型", label), at: 0)
+                let label = kind == "create" ? tr("新增", "Add") : (kind == "update" ? tr("修改", "Update") : kind)
+                entries[index].attributes.removeAll { $0.key == tr("類型", "Type") }
+                entries[index].attributes.insert(EntryAttribute(tr("類型", "Type"), label), at: 0)
             }
         }
         if block["is_error"] as? Bool == true {
-            entries[index].attributes.append(EntryAttribute("狀態", "錯誤"))
+            entries[index].attributes.append(EntryAttribute(tr("狀態", "Status"), tr("錯誤", "Error")))
         }
         // A sub-agent's result repeats its last message, which is already in its children.
         guard entries[index].category != .subagent else { return }
@@ -203,7 +203,7 @@ struct ClaudeCodeLineParser {
         let message = line["message"] as? [String: Any] ?? [:]
         let blocks = message["content"] as? [[String: Any]] ?? []
         if line["isApiErrorMessage"] as? Bool == true {
-            addSystem(uuid, date, title: "API 錯誤", text: Self.plainText(blocks))
+            addSystem(uuid, date, title: tr("API 錯誤", "API error"), text: Self.plainText(blocks))
             return
         }
         for (offset, block) in blocks.enumerated() {
@@ -229,7 +229,7 @@ struct ClaudeCodeLineParser {
     }
 
     private mutating func addToolUse(_ block: [String: Any], id: String, date: Date?) {
-        let name = block["name"] as? String ?? "工具"
+        let name = block["name"] as? String ?? tr("工具", "Tool")
         let toolID = block["id"] as? String ?? id
         let input = block["input"] as? [String: Any] ?? [:]
         func string(_ key: String) -> String? { input[key] as? String }
@@ -238,9 +238,9 @@ struct ClaudeCodeLineParser {
         switch name {
         case "Bash":
             var attributes: [EntryAttribute] = []
-            if let description = string("description"), !description.isEmpty { attributes.append(EntryAttribute("說明", description)) }
-            if input["run_in_background"] as? Bool == true { attributes.append(EntryAttribute("背景執行", "是")) }
-            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: "執行指令",
+            if let description = string("description"), !description.isEmpty { attributes.append(EntryAttribute(tr("說明", "Description"), description)) }
+            if input["run_in_background"] as? Bool == true { attributes.append(EntryAttribute(tr("背景執行", "Runs in background"), tr("是", "Yes"))) }
+            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: tr("執行指令", "Run command"),
                                     text: string("command") ?? "", textStyle: .code(language: "bash"), attributes: attributes)
         case "Edit", "MultiEdit":
             let edits = name == "Edit" ? [input] : (input["edits"] as? [[String: Any]] ?? [])
@@ -248,35 +248,38 @@ struct ClaudeCodeLineParser {
                 .joined(separator: "\n")
             entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .fileChange,
                                     title: string("file_path") ?? "", text: diff, textStyle: .code(language: "diff"),
-                                    attributes: [EntryAttribute("類型", "修改")])
+                                    attributes: [EntryAttribute(tr("類型", "Type"), tr("修改", "Update"))])
         case "Write":
             entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .fileChange,
                                     title: string("file_path") ?? "", text: string("content") ?? "",
                                     textStyle: .code(language: TextHelpers.language(forPath: string("file_path") ?? "")),
-                                    attributes: [EntryAttribute("類型", "寫入")])
+                                    attributes: [EntryAttribute(tr("類型", "Type"), tr("寫入", "Write"))])
         case "NotebookEdit":
             entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .fileChange,
                                     title: string("notebook_path") ?? "", text: string("new_source") ?? "",
                                     textStyle: .code(language: "python"),
-                                    attributes: [EntryAttribute("類型", string("edit_mode") ?? "修改")])
+                                    attributes: [EntryAttribute(tr("類型", "Type"), string("edit_mode") ?? tr("修改", "Update"))])
         case "Read":
             var detail = string("file_path") ?? ""
-            if let offset = input["offset"] { detail += "（從第 \(offset) 行" + (input["limit"].map { "起，共 \($0) 行）" } ?? "起）") }
-            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: "讀取檔案",
+            if let offset = input["offset"] {
+                detail += input["limit"].map { tr("（從第 \(offset) 行起，共 \($0) 行）", " (from line \(offset), \($0) lines)") }
+                    ?? tr("（從第 \(offset) 行起）", " (from line \(offset))")
+            }
+            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: tr("讀取檔案", "Read file"),
                                     text: detail, textStyle: .plain)
         case "WebSearch":
-            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: "網路搜尋",
+            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: tr("網路搜尋", "Web search"),
                                     text: string("query") ?? JSONValue.pretty(input), textStyle: .plain)
         case "WebFetch":
             let text = [string("url"), string("prompt")].compactMap { $0 }.joined(separator: "\n")
-            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: "讀取網頁",
+            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: tr("讀取網頁", "Fetch web page"),
                                     text: text, textStyle: .plain)
         case "Agent", "Task":
             let file = subagents[toolID]
             var attributes: [EntryAttribute] = []
-            if let type = string("subagent_type") ?? file?.agentType { attributes.append(EntryAttribute("代理類型", type)) }
+            if let type = string("subagent_type") ?? file?.agentType { attributes.append(EntryAttribute(tr("代理類型", "Agent type"), type)) }
             entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .subagent,
-                                    title: string("description") ?? file?.description ?? "子代理",
+                                    title: string("description") ?? file?.description ?? tr("子代理", "Sub-agent"),
                                     text: string("prompt") ?? "", textStyle: .plain, attributes: attributes)
             if let file {
                 slots.append(ClaudeParsedTranscript.Slot(entryIndex: entries.count, file: file))
@@ -297,21 +300,21 @@ struct ClaudeCodeLineParser {
         case "compact_boundary":
             var attributes: [EntryAttribute] = []
             if let metadata = line["compactMetadata"] as? [String: Any] {
-                if let trigger = metadata["trigger"] as? String { attributes.append(EntryAttribute("觸發方式", trigger == "auto" ? "自動" : trigger)) }
-                if let tokens = metadata["preTokens"] { attributes.append(EntryAttribute("壓縮前 tokens", "\(tokens)")) }
+                if let trigger = metadata["trigger"] as? String { attributes.append(EntryAttribute(tr("觸發方式", "Trigger"), trigger == "auto" ? tr("自動", "Automatic") : trigger)) }
+                if let tokens = metadata["preTokens"] { attributes.append(EntryAttribute(tr("壓縮前 tokens", "Tokens before compaction"), "\(tokens)")) }
             }
             entries.append(TranscriptEntry(id: uuid, timestamp: date, role: .system, category: .system,
-                                           title: "對話已壓縮", text: "", textStyle: .plain, attributes: attributes))
+                                           title: tr("對話已壓縮", "Conversation compacted"), text: "", textStyle: .plain, attributes: attributes))
         case "api_error":
             let error = line["error"] as? [String: Any]
             let text = error?["formatted"] as? String ?? error?["message"] as? String ?? content
-            addSystem(uuid, date, title: "API 錯誤", text: text)
+            addSystem(uuid, date, title: tr("API 錯誤", "API error"), text: text)
         case "informational":
-            addSystem(uuid, date, title: "系統提示", text: content)
+            addSystem(uuid, date, title: tr("系統提示", "Notice"), text: content)
         case "local_command":
             let command = (line["commandRun"] as? [String: Any])?["command"] as? String
             let text = Self.tag("local-command-stdout", in: content) ?? content
-            addSystem(uuid, date, title: command.map { "本機指令：\($0)" } ?? "本機指令", text: text)
+            addSystem(uuid, date, title: command.map { tr("本機指令：\($0)", "Local command: \($0)") } ?? tr("本機指令", "Local command"), text: text)
         default:
             break // hook summaries and similar bookkeeping
         }
@@ -378,8 +381,8 @@ struct ClaudeCodeLineParser {
     static func convertPastedContent(_ text: String) -> String {
         guard text.contains("<pasted_content") else { return text }
         return text
-            .replacingOccurrences(of: "<pasted_content[^>]*>", with: "［貼上的內容］\n", options: .regularExpression)
-            .replacingOccurrences(of: "</pasted_content[^>]*>", with: "\n［貼上的內容結束］", options: .regularExpression)
+            .replacingOccurrences(of: "<pasted_content[^>]*>", with: tr("［貼上的內容］\n", "[Pasted content]\n"), options: .regularExpression)
+            .replacingOccurrences(of: "</pasted_content[^>]*>", with: tr("\n［貼上的內容結束］", "\n[End of pasted content]"), options: .regularExpression)
     }
 
     /// One-line preview of a prompt with pasted content: the typed words if any, otherwise the
@@ -390,7 +393,7 @@ struct ClaudeCodeLineParser {
                                               options: .regularExpression)
         if let line = firstNonEmptyLine(typed) { return line }
         let pasted = text.replacingOccurrences(of: "</?pasted_content[^>]*>", with: "\n", options: .regularExpression)
-        return "［貼上］" + (firstNonEmptyLine(pasted) ?? "")
+        return tr("［貼上］", "[Pasted] ") + (firstNonEmptyLine(pasted) ?? "")
     }
 
     static func firstNonEmptyLine(_ text: String) -> String? {
@@ -406,7 +409,7 @@ struct ClaudeCodeLineParser {
         return blocks.compactMap { block -> String? in
             switch block["type"] as? String {
             case "text": return block["text"] as? String
-            case "image": return "[圖片]"
+            case "image": return tr("[圖片]", "[Image]")
             default: return nil
             }
         }.joined(separator: "\n")

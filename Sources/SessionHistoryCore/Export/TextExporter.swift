@@ -8,9 +8,9 @@ public struct TextExporter: DocumentExporter {
     private static let lightRule = String(repeating: "-", count: 60)
 
     public func export(_ document: ExportDocument) throws -> Data {
-        var out = "對話紀錄：\(document.session.title)\n"
+        var out = tr("對話紀錄：\(document.session.title)\n", "Conversation: \(document.session.title)\n")
         for (key, value) in ExportLabels.metadataRows(document) {
-            out += "\(key)：\(value)\n"
+            out += tr("\(key)：\(value)\n", "\(key): \(value)\n")
         }
         out += "\(Self.heavyRule)\n\n"
 
@@ -39,22 +39,22 @@ public struct TextExporter: DocumentExporter {
         if entry.category == .message && depth == 0 {
             write(entry.text)
             if let output = entry.output, !output.isEmpty {
-                write("（輸出）")
+                write(tr("（輸出）", "(Output)"))
                 write(output)
             }
             out += "\n"
             return
         }
 
-        write("【\(ExportLabels.entryHeading(entry))】")
+        write(tr("【\(ExportLabels.entryHeading(entry))】", "[\(ExportLabels.entryHeading(entry))]"))
         if !entry.attributes.isEmpty {
-            write(entry.attributes.map { "\($0.key)：\($0.value)" }.joined(separator: "，"))
+            write(entry.attributes.map { tr("\($0.key)：\($0.value)", "\($0.key): \($0.value)") }.joined(separator: tr("，", ", ")))
         }
         if !entry.text.isEmpty {
             write(entry.text)
         }
         if let output = entry.output, !output.isEmpty {
-            write("（輸出）")
+            write(tr("（輸出）", "(Output)"))
             write(output)
         }
         out += "\n"
@@ -62,7 +62,7 @@ public struct TextExporter: DocumentExporter {
             render(child, depth: depth + 1, into: &out)
         }
         if entry.category == .subagent {
-            write("【子代理結束：\(entry.title ?? "")】")
+            write(tr("【子代理結束：\(entry.title ?? "")】", "[End of sub-agent: \(entry.title ?? "")]"))
             out += "\n"
         }
     }

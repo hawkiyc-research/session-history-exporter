@@ -40,6 +40,11 @@ cp -f "$ROOT/packaging/Info.plist" "$APP_DIR/Contents/Info.plist"
 if [[ -f "$ROOT/packaging/AppIcon.icns" ]]; then
     cp -f "$ROOT/packaging/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 fi
+# Localized app names (InfoPlist.strings); their presence also tells macOS which
+# languages the app supports for its menus.
+for lproj in "$ROOT"/packaging/*.lproj; do
+    cp -Rf "$lproj" "$APP_DIR/Contents/Resources/"
+done
 
 # A custom icon chosen in the app's Settings marks the bundle folder with Finder info,
 # which codesign refuses. Clear the folder's extended attributes (metadata only, no

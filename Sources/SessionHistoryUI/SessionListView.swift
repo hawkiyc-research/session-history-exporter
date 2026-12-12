@@ -8,20 +8,20 @@ struct SessionListView: View {
     var body: some View {
         @Bindable var model = model
         content
-            .navigationTitle(model.selectedSource?.displayName ?? "對話")
-            .searchable(text: $model.searchText, prompt: "搜尋名稱或目錄")
+            .navigationTitle(model.selectedSource?.displayName ?? tr("對話", "Conversations"))
+            .searchable(text: $model.searchText, prompt: tr("搜尋名稱或目錄", "Search names or folders"))
             .toolbar {
                 ToolbarItemGroup {
                     Toggle(isOn: $model.showArchived) {
-                        Label("顯示已封存", systemImage: "archivebox")
+                        Label(tr("顯示已封存", "Show Archived"), systemImage: "archivebox")
                     }
-                    .help("顯示或隱藏已封存的對話")
+                    .help(tr("顯示或隱藏已封存的對話", "Show or hide archived conversations"))
                     Button {
                         Task { await model.loadSessionsForSelectedSource(force: true) }
                     } label: {
-                        Label("重新整理", systemImage: "arrow.clockwise")
+                        Label(tr("重新整理", "Refresh"), systemImage: "arrow.clockwise")
                     }
-                    .help("重新讀取對話清單")
+                    .help(tr("重新讀取對話清單", "Reload the conversation list"))
                 }
             }
             // Runs when the view appears and again whenever the selected source changes;
@@ -36,11 +36,11 @@ struct SessionListView: View {
         @Bindable var model = model
         switch model.sessionState {
         case .idle, .loading:
-            ProgressView("讀取對話清單…")
+            ProgressView(tr("讀取對話清單…", "Loading conversations…"))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let message):
             ContentUnavailableView {
-                Label("無法讀取對話清單", systemImage: "exclamationmark.triangle")
+                Label(tr("無法讀取對話清單", "Could Not Read Conversations"), systemImage: "exclamationmark.triangle")
             } description: {
                 Text(message)
             }
@@ -48,7 +48,7 @@ struct SessionListView: View {
             let sessions = model.visibleSessions
             if sessions.isEmpty {
                 ContentUnavailableView(
-                    model.searchText.isEmpty ? "沒有對話" : "找不到符合的對話",
+                    model.searchText.isEmpty ? tr("沒有對話", "No Conversations") : tr("找不到符合的對話", "No Matching Conversations"),
                     systemImage: "tray"
                 )
             } else {
@@ -70,7 +70,7 @@ struct SessionRow: View {
                     .font(.body.weight(.medium))
                     .lineLimit(2)
                 if session.isArchived {
-                    Text("已封存")
+                    Text(tr("已封存", "Archived"))
                         .font(.caption2)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
@@ -79,7 +79,7 @@ struct SessionRow: View {
             }
             HStack(spacing: 8) {
                 if let date = session.updatedAt ?? session.createdAt {
-                    Text(date.formatted(date: .abbreviated, time: .shortened))
+                    Text(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: AppLanguage.current.locale)))
                 }
                 if let workspace = session.workspace, !workspace.isEmpty {
                     Label((workspace as NSString).lastPathComponent, systemImage: "folder")

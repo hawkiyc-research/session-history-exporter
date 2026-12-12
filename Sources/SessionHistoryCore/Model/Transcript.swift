@@ -9,8 +9,8 @@ public struct MessageBlock: Identifiable, Sendable, Equatable {
 
         public var displayName: String {
             switch self {
-            case .question: "問題"
-            case .answer: "回答"
+            case .question: tr("問題", "Question")
+            case .answer: tr("回答", "Answer")
             }
         }
     }
@@ -43,7 +43,7 @@ public struct MessageBlock: Identifiable, Sendable, Equatable {
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .first(where: { !$0.isEmpty })
             switch (entry.title, detail) {
-            case (let title?, let detail?) where entry.category == .system: return "\(title)：\(detail)"
+            case (let title?, let detail?) where entry.category == .system: return tr("\(title)：\(detail)", "\(title): \(detail)")
             case (let title?, _): return title
             default: return entry.text
             }

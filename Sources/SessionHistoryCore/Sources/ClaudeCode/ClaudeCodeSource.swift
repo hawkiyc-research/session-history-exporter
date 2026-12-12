@@ -64,10 +64,10 @@ public struct ClaudeCodeSource: SessionSource {
             guard !chain.isEmpty else { continue }
             claimed.formUnion(chain)
             let paths = chain.compactMap { transcripts[$0] }
-            var details = ["Claude 桌面版"]
+            var details = [tr("Claude 桌面版", "Claude desktop app")]
             if let model = record.model, !model.isEmpty { details.append(model) }
             let agents = paths.reduce(0) { $0 + Self.subagentCount(forTranscript: $1) }
-            if agents > 0 { details.append("子代理 \(agents) 個") }
+            if agents > 0 { details.append(tr("子代理 \(agents) 個", "Sub-agents: \(agents)")) }
             sessions.append(SessionSummary(
                 source: .claudeCode,
                 sessionID: record.id,
@@ -91,7 +91,7 @@ public struct ClaudeCodeSource: SessionSource {
         // Desktop titles can be empty right after a session starts.
         for index in sessions.indices where sessions[index].title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             if case .claudeCode(let paths, _) = sessions[index].locator, let last = paths.last {
-                sessions[index].title = Self.probeCLISession(id: sessions[index].sessionID, path: last)?.title ?? "（無標題）"
+                sessions[index].title = Self.probeCLISession(id: sessions[index].sessionID, path: last)?.title ?? tr("（無標題）", "(Untitled)")
             }
         }
         return sessions.sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
@@ -205,11 +205,11 @@ public struct ClaudeCodeSource: SessionSource {
         let modified = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate]) as? Date
         let agents = subagentCount(forTranscript: path)
         var details = ["Claude Code CLI"]
-        if agents > 0 { details.append("子代理 \(agents) 個") }
+        if agents > 0 { details.append(tr("子代理 \(agents) 個", "Sub-agents: \(agents)")) }
         return SessionSummary(
             source: .claudeCode,
             sessionID: id,
-            title: resolved.isEmpty ? "（無標題）" : resolved,
+            title: resolved.isEmpty ? tr("（無標題）", "(Untitled)") : resolved,
             workspace: cwd,
             createdAt: created,
             updatedAt: modified ?? created,
@@ -280,13 +280,13 @@ public struct ClaudeCodeSource: SessionSource {
         var parsed = try await Self.fillSubagents(parser.result, depth: 0, workers: workers)
 
         if unreadable > 0 {
-            parsed.warnings.append("有 \(unreadable) 行紀錄無法解析，已略過（檔案可能正在寫入）。")
+            parsed.warnings.append(tr("有 \(unreadable) 行紀錄無法解析，已略過（檔案可能正在寫入）。", "Skipped \(unreadable) line(s) that could not be parsed (the file may still be being written)."))
         }
         if assembly.droppedAfterForkPoints > 0 {
-            parsed.warnings.append("已略過 \(assembly.droppedAfterForkPoints) 則在「倒回」後被放棄的訊息，與 app 畫面一致。")
+            parsed.warnings.append(tr("已略過 \(assembly.droppedAfterForkPoints) 則在「倒回」後被放棄的訊息，與 app 畫面一致。", "Skipped \(assembly.droppedAfterForkPoints) message(s) abandoned after a rewind, matching what the app shows."))
         }
         if parsed.entries.isEmpty {
-            parsed.warnings.insert("這段對話沒有可匯出的內容。", at: 0)
+            parsed.warnings.insert(tr("這段對話沒有可匯出的內容。", "This conversation has nothing to export."), at: 0)
         }
         return Transcript(session: session, entries: parsed.entries, warnings: parsed.warnings)
     }

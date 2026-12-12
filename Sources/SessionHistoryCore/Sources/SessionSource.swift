@@ -20,13 +20,13 @@ public enum SourceError: Error, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .notFound(let path):
-            "找不到資料：\(path)。這個工具可能沒有安裝，或從未在這台電腦上使用過。"
+            tr("找不到資料：\(path)。這個工具可能沒有安裝，或從未在這台電腦上使用過。", "No data found at \(path). The tool may not be installed, or has never been used on this Mac.")
         case .unsupportedSchema(let detail):
-            "資料格式與目前支援的版本不同（\(detail)）。可能是該 app 更新後改了格式，為避免輸出錯誤內容，已停止讀取。"
+            tr("資料格式與目前支援的版本不同（\(detail)）。可能是該 app 更新後改了格式，為避免輸出錯誤內容，已停止讀取。", "The data format differs from the supported version (\(detail)). The app may have changed its format in an update; reading stopped to avoid exporting wrong content.")
         case .readFailed(let detail):
-            "讀取失敗：\(detail)"
+            tr("讀取失敗：\(detail)", "Read failed: \(detail)")
         case .wrongLocator:
-            "內部錯誤：對話來源不符。"
+            tr("內部錯誤：對話來源不符。", "Internal error: the conversation belongs to another source.")
         }
     }
 }

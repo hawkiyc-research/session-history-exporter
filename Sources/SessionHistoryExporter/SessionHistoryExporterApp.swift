@@ -6,8 +6,13 @@ import SessionHistoryUI
 struct SessionHistoryExporterApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
+    init() {
+        // Applies the saved interface language before the first window title is made.
+        LanguageSettings.prepare()
+    }
+
     var body: some Scene {
-        WindowGroup("對話紀錄匯出工具") {
+        WindowGroup(RootView.windowTitle) {
             RootView()
                 .frame(minWidth: 960, minHeight: 600)
         }

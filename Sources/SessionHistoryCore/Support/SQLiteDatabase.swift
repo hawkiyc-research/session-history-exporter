@@ -8,9 +8,9 @@ public enum SQLiteError: Error, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .open(let path, let message): "無法開啟資料庫 \(path)：\(message)"
-        case .prepare(_, let message): "資料庫查詢失敗：\(message)"
-        case .step(let message): "讀取資料庫時發生錯誤：\(message)"
+        case .open(let path, let message): tr("無法開啟資料庫 \(path)：\(message)", "Could not open the database \(path): \(message)")
+        case .prepare(_, let message): tr("資料庫查詢失敗：\(message)", "Database query failed: \(message)")
+        case .step(let message): tr("讀取資料庫時發生錯誤：\(message)", "Error while reading the database: \(message)")
         }
     }
 }

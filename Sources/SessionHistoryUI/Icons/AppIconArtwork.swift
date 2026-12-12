@@ -17,24 +17,6 @@ public enum AppIconStyle: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
 
-    public var displayName: String {
-        switch self {
-        case .graphite: "石墨匯出"
-        case .document: "對話成文件"
-        case .timeline: "時間軸選取"
-        case .layers: "黑白疊層"
-        }
-    }
-
-    public var summary: String {
-        switch self {
-        case .graphite: "深灰底、對話框與藍色下載箭頭"
-        case .document: "藍底白色文件與對話標記"
-        case .timeline: "淺灰底訊息時間軸，橘點標出選取範圍"
-        case .layers: "近黑底兩層對話框與青綠色箭頭"
-        }
-    }
-
     /// The icon as an image that redraws at whatever resolution it is shown.
     public func image(size: CGFloat = 512) -> NSImage {
         NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in

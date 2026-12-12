@@ -15,7 +15,10 @@ public struct CodexSource: SessionSource {
 
     /// Sub-agents can spawn sub-agents; deeper levels are listed but not expanded.
     static let maxSubagentDepth = 4
-    static let missingSubagentNote = "本機沒有保存這個子代理的對話內容（Codex 未保留或已清除）。"
+    static var missingSubagentNote: String {
+        tr("本機沒有保存這個子代理的對話內容（Codex 未保留或已清除）。",
+           "This sub-agent's conversation is not stored on this Mac (Codex did not keep it or has cleared it).")
+    }
 
     public init(root: URL = CodexSource.defaultRoot(), parallelism: ParallelismConfig = .current()) {
         self.root = root
@@ -40,7 +43,7 @@ public struct CodexSource: SessionSource {
         let required: Set<String> = ["id", "title", "cwd", "created_at", "updated_at", "archived", "source"]
         guard required.isSubset(of: columns) else {
             let missing = required.subtracting(columns).sorted().joined(separator: ", ")
-            throw SourceError.unsupportedSchema(detail: "threads 資料表缺少欄位：\(missing)")
+            throw SourceError.unsupportedSchema(detail: tr("threads 資料表缺少欄位：\(missing)", "the threads table is missing columns: \(missing)"))
         }
         func column(_ name: String, or fallback: String) -> String {
             columns.contains(name) ? "COALESCE(\(name), \(fallback))" : fallback
@@ -73,11 +76,11 @@ public struct CodexSource: SessionSource {
             let title = name.isEmpty ? Self.firstLine(row.string(2) ?? "", limit: 80) : name
             var details: [String] = []
             if let model = row.string(7), !model.isEmpty { details.append(model) }
-            if let count = subagentCounts[id], count > 0 { details.append("子代理 \(count) 個") }
+            if let count = subagentCounts[id], count > 0 { details.append(tr("子代理 \(count) 個", "Sub-agents: \(count)")) }
             sessions.append(SessionSummary(
                 source: .codex,
                 sessionID: id,
-                title: title.isEmpty ? "（無標題）" : title,
+                title: title.isEmpty ? tr("（無標題）", "(Untitled)") : title,
                 workspace: row.string(3),
                 createdAt: row.int64(4).map(Date.init(milliseconds:)),
                 // Codex sorts and dates its sidebar by recency (last interaction), not by updated_at,
@@ -101,7 +104,7 @@ public struct CodexSource: SessionSource {
         let required: Set<String> = ["thread_id", "item_id", "item_type", "item_json", "rollout_ordinal", "created_at_ms"]
         guard required.isSubset(of: historyColumns) else {
             let missing = required.subtracting(historyColumns).sorted().joined(separator: ", ")
-            throw SourceError.unsupportedSchema(detail: "thread_items 資料表缺少欄位：\(missing)")
+            throw SourceError.unsupportedSchema(detail: tr("thread_items 資料表缺少欄位：\(missing)", "the thread_items table is missing columns: \(missing)"))
         }
 
         let context = LoadContext(
@@ -115,7 +118,7 @@ public struct CodexSource: SessionSource {
 
         var warnings = parsed.warnings
         if parsed.entries.isEmpty {
-            warnings.insert("這段對話在本機沒有任何內容紀錄（可能已封存，或內容已被 Codex 清除）。", at: 0)
+            warnings.insert(tr("這段對話在本機沒有任何內容紀錄（可能已封存，或內容已被 Codex 清除）。", "This conversation has no content stored on this Mac (it may be archived, or Codex has cleared its content)."), at: 0)
         }
         return Transcript(session: session, entries: parsed.entries, warnings: warnings)
     }
@@ -149,7 +152,7 @@ public struct CodexSource: SessionSource {
             parsed.warnings.append(contentsOf: child.warnings)
         }
         if missing > 0 {
-            parsed.warnings.append("有 \(missing) 個子代理在本機沒有保存對話內容，匯出時只會列出名稱與路徑。")
+            parsed.warnings.append(tr("有 \(missing) 個子代理在本機沒有保存對話內容，匯出時只會列出名稱與路徑。", "\(missing) sub-agent(s) have no conversation stored on this Mac; the export lists only their names and paths."))
         }
         return parsed
     }

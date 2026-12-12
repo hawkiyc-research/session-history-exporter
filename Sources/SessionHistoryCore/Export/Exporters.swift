@@ -45,17 +45,17 @@ enum ExportLabels {
     static func metadataRows(_ document: ExportDocument) -> [(String, String)] {
         let session = document.session
         var rows: [(String, String)] = [
-            ("來源", session.source.displayName),
-            ("對話 ID", session.sessionID),
+            (tr("來源", "Source"), session.source.displayName),
+            (tr("對話 ID", "Conversation ID"), session.sessionID),
         ]
         if let workspace = session.workspace, !workspace.isEmpty {
-            rows.append(("工作目錄", workspace))
+            rows.append((tr("工作目錄", "Working directory"), workspace))
         }
-        if session.createdAt != nil { rows.append(("建立時間", ExportDateFormat.display(session.createdAt))) }
-        if session.updatedAt != nil { rows.append(("最後活動", ExportDateFormat.display(session.updatedAt))) }
-        rows.append(("匯出時間", ExportDateFormat.display(document.exportedAt)))
-        rows.append(("匯出範圍", "已選 \(document.selectedBlockCount) / \(document.totalBlockCount) 則"))
-        rows.append(("包含內容", document.options.includedCategoryNames.joined(separator: "、")))
+        if session.createdAt != nil { rows.append((tr("建立時間", "Created"), ExportDateFormat.display(session.createdAt))) }
+        if session.updatedAt != nil { rows.append((tr("最後活動", "Last activity"), ExportDateFormat.display(session.updatedAt))) }
+        rows.append((tr("匯出時間", "Exported"), ExportDateFormat.display(document.exportedAt)))
+        rows.append((tr("匯出範圍", "Range"), tr("已選 \(document.selectedBlockCount) / \(document.totalBlockCount) 則", "\(document.selectedBlockCount) of \(document.totalBlockCount) selected")))
+        rows.append((tr("包含內容", "Included content"), document.options.includedCategoryNames.joined(separator: tr("、", ", "))))
         return rows
     }
 }

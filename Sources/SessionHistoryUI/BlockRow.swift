@@ -21,7 +21,7 @@ struct BlockRow: View {
                 }
                 .toggleStyle(.checkbox)
                 .labelsHidden()
-                .help("按住 Shift 再按，可連續勾選或取消一段範圍")
+                .help(tr("按住 Shift 再按，可連續勾選或取消一段範圍", "Shift-click to check or uncheck a range of rows"))
 
                 Image(systemName: block.kind == .question ? "person.crop.circle" : "sparkles")
                     .foregroundStyle(block.kind == .question ? Color.accentColor : Color.purple)
@@ -32,7 +32,7 @@ struct BlockRow: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 58, alignment: .leading)
 
-                Text(block.preview.isEmpty ? "（無文字）" : block.preview)
+                Text(block.preview.isEmpty ? tr("（無文字）", "(No text)") : block.preview)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -45,7 +45,7 @@ struct BlockRow: View {
                         .frame(width: 14)
                 }
                 .buttonStyle(.borderless)
-                .help(isExpanded ? "收合" : "展開完整內容")
+                .help(isExpanded ? tr("收合", "Collapse") : tr("展開完整內容", "Show full content"))
             }
             .contentShape(Rectangle())
             .onTapGesture { model.toggleExpanded(block) }
@@ -82,7 +82,7 @@ private struct CategoryBadges: View {
 
     private static func badges(for entries: [TranscriptEntry]) -> [(label: String, count: Int)] {
         let labels: [(ContentCategory, String)] = [
-            (.reasoning, "推理"), (.toolCall, "工具"), (.fileChange, "檔案"), (.subagent, "子代理"),
+            (.reasoning, tr("推理", "Reasoning")), (.toolCall, tr("工具", "Tools")), (.fileChange, tr("檔案", "Files")), (.subagent, tr("子代理", "Sub-agents")),
         ]
         return labels.compactMap { category, label in
             let count = entries.filter { $0.category == category }.count
@@ -117,14 +117,14 @@ private struct BlockDetail: View {
                             .textSelection(.enabled)
                     }
                     if !entry.children.isEmpty {
-                        Text("子代理對話共 \(entry.children.count) 項（匯出時包含完整內容）")
+                        Text(tr("子代理對話共 \(entry.children.count) 項（匯出時包含完整內容）", "Sub-agent conversation: \(entry.children.count) items (exported in full)"))
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                     }
                 }
             }
             if entries.count > Self.maxEntries {
-                Text("…另有 \(entries.count - Self.maxEntries) 項未顯示（匯出時會包含）")
+                Text(tr("…另有 \(entries.count - Self.maxEntries) 項未顯示（匯出時會包含）", "… \(entries.count - Self.maxEntries) more items not shown (included in the export)"))
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
@@ -135,7 +135,7 @@ private struct BlockDetail: View {
     }
 
     private static func clip(_ text: String) -> String {
-        text.count > maxCharacters ? String(text.prefix(maxCharacters)) + "\n…（預覽已截斷）" : text
+        text.count > maxCharacters ? String(text.prefix(maxCharacters)) + tr("\n…（預覽已截斷）", "\n… (preview truncated)") : text
     }
 
     private static func font(for style: TextStyle) -> Font {

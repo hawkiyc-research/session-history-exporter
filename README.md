@@ -3,10 +3,10 @@
 [中文說明](#中文說明) · [English](#english)
 
 <p>
-  <img src="docs/images/icon-graphite.png" width="96" alt="石墨匯出 / Graphite">
-  <img src="docs/images/icon-document.png" width="96" alt="對話成文件 / Document">
-  <img src="docs/images/icon-timeline.png" width="96" alt="時間軸選取 / Timeline">
-  <img src="docs/images/icon-layers.png" width="96" alt="黑白疊層 / Layers">
+  <img src="docs/images/icon-graphite.png" width="96" alt="石墨匯出 / Graphite Export">
+  <img src="docs/images/icon-document.png" width="96" alt="對話成文件 / Chat to Document">
+  <img src="docs/images/icon-timeline.png" width="96" alt="時間軸選取 / Timeline Select">
+  <img src="docs/images/icon-layers.png" width="96" alt="黑白疊層 / Mono Layers">
 </p>
 
 ## 中文說明
@@ -33,6 +33,7 @@
 - **工具輸出的長度上限：** 可以設定每一項工具輸出最多保留幾個字元，避免匯出檔過大。
 - **四種輸出格式：** Markdown、JSON、CSV、Text。
 - **四款 app 圖示：** 可以在設定裡切換。
+- **介面語言：** 繁體中文、English，或跟隨系統。匯出檔裡由 app 產生的標籤（例如「問題」「回答」、對話資訊表）也使用同一種語言。
 
 ### 支援的資料來源
 
@@ -99,6 +100,14 @@ app 會記住上次選的來源、格式和內容選項。
 | CSV | 一列一筆內容，存成帶 BOM 的 UTF-8，用 Excel 或 Numbers 開啟時中文不會亂碼。子代理的內容也各自一列，用 `depth`（層級）和 `parent`（所屬項目）標示從屬關係。 |
 | Text | 純文字，子代理對話用縮排表示。 |
 
+### 介面語言
+
+1. 開啟「設定⋯」（快捷鍵 ⌘,），在「語言」選擇「跟隨系統」「繁體中文」或「English」。
+2. app 裡的文字和匯出檔裡的標籤會立即切換。選單列等由 macOS 提供的項目，會在重新開啟 app 後切換。
+3. 「跟隨系統」會依照 macOS「系統設定 → 一般 → 語言與地區」裡的偏好語言順序，選第一個支援的語言；都不支援時使用英文。
+
+對話內容本身不會被翻譯，只有 app 產生的文字會切換。
+
 ### App 圖示
 
 | 石墨匯出（預設） | 對話成文件 | 時間軸選取 | 黑白疊層 |
@@ -153,7 +162,7 @@ CODEX_HOME=/path/to/codex /Applications/SessionHistoryExporter.app/Contents/MacO
 - **Antigravity：** 它的資料格式是從本機資料推斷出來的，是三個來源裡最可能因為 app 更新而失效的。
 - **圖片：** 不會嵌入匯出檔，只會標示「[圖片]」。
 - **匯出數量：** 一次匯出一段對話。
-- **介面語言：** 目前只有繁體中文。
+- **介面語言：** 只有繁體中文和英文。系統語言是簡體中文或其他語言時，「跟隨系統」會顯示英文。
 - **公證：** 沒有經過 Apple 公證，請從原始碼自行建置。
 
 ### 開發
@@ -165,7 +174,7 @@ Sources/SessionHistoryExporter   App 進入點
 Tests/SessionHistoryCoreTests    單元測試（Swift Testing）
 scripts/build_app.sh             建置 .app；加上 --install 會安裝到 /Applications
 scripts/render_icons.sh          重新產生 packaging/AppIcon.icns 和 docs/images 裡的圖示預覽
-packaging/                       Info.plist 與內建圖示
+packaging/                       Info.plist、內建圖示、各語言的 app 名稱（*.lproj）
 ```
 
 常用指令：
@@ -185,6 +194,7 @@ open Package.swift
 - `open Package.swift` 會用 Xcode 開啟整個專案，可以使用 SwiftUI 預覽。
 - **新增資料來源：** 實作 `SessionSource` 協定（`listSessions()` 和 `loadTranscript(for:)`），再加進 `AppModel.defaultSources()`。
 - **修改圖示：** 改完 `Sources/SessionHistoryUI/Icons/AppIconArtwork.swift` 之後，執行 `scripts/render_icons.sh`，更新內建圖示和預覽圖。
+- **介面文字：** 每一段文字都用 `tr("中文", "English")` 把兩種語言寫在一起（定義在 `Sources/SessionHistoryCore/Support/Localization.swift`）。新增或修改文字時，兩種語言要一起改。
 
 ### 授權
 
@@ -206,7 +216,7 @@ Session History Exporter is a local macOS app. It exports conversation history t
 - **Three sources:** browse the local conversations of all three tools in one window.
 - **Pick conversations by name:** the list shows the names from each app's sidebar, not long IDs.
 - **Choose the range to export:** the conversation is listed as "question" and "answer" rows.
-  - Quick buttons: 全部 (All), 只選問題 (Questions only), 只選回答 (Answers only), 全不選 (None), 反選 (Invert).
+  - Quick buttons: All, Questions Only, Answers Only, None, Invert.
   - Shift-click a checkbox to check or uncheck a whole range at once.
   - Click a row to expand its full content before exporting.
 - **Choose which details to include:** besides the question and answer text, each of these can be turned on or off:
@@ -218,6 +228,7 @@ Session History Exporter is a local macOS app. It exports conversation history t
 - **Output length cap:** limit how many characters each tool output keeps, so export files stay small.
 - **Four export formats:** Markdown, JSON, CSV, Text.
 - **Four app icons:** switch between them in Settings.
+- **Interface language:** English, Traditional Chinese, or follow the system. Labels that the app writes into exports (Question, Answer, the conversation info table) use the same language.
 
 ### Supported sources
 
@@ -262,16 +273,18 @@ This command does three things:
 
 ### Usage
 
+The labels below are those of the English interface (see [Interface language](#interface-language)).
+
 1. **Pick a source in the left column.** The number next to each source is its conversation count.
 2. **Pick a conversation in the middle column.**
    - The search field filters by conversation name or project folder.
-   - The 顯示已封存 (Show archived) toolbar toggle shows or hides archived conversations.
-   - 重新整理 (Refresh) reloads the list.
+   - The Show Archived toolbar toggle shows or hides archived conversations.
+   - Refresh reloads the list.
 3. **Check the questions and answers to export in the right column.**
 4. **Set up the output at the bottom right.**
-   - 內容選項 (Content Options): the details to include and the tool output length cap.
-   - 格式 (Format): the output format.
-5. **Click 匯出… (Export…)** (⌘E) and choose where to save. The default file name is `<conversation name>_<YYYYMMDDHHMMSS>` using the export time in your local time zone, for example `TopNotch 桌布截斷問題_20261212053012.md`, so exporting the same conversation again does not overwrite the earlier file. After exporting, 在 Finder 中顯示 (Show in Finder) reveals the file.
+   - Content: the details to include and the tool output length cap.
+   - Format: the output format.
+5. **Click Export…** (⌘E) and choose where to save. The default file name is `<conversation name>_<YYYYMMDDHHMMSS>` using the export time in your local time zone, for example `TopNotch 桌布截斷問題_20261212053012.md`, so exporting the same conversation again does not overwrite the earlier file. After exporting, Show in Finder reveals the file.
 
 The app remembers the last source, format and content options.
 
@@ -279,22 +292,30 @@ The app remembers the last source, format and content options.
 
 | Format | Contents |
 |---|---|
-| Markdown | A conversation info table first, then 問題 N (question) and 回答 N (answer) sections in order. Commands go in code blocks, file changes in diff blocks, reasoning in block quotes, and tool output in collapsible sections. |
+| Markdown | A conversation info table first, then Question N and Answer N sections in order. Commands go in code blocks, file changes in diff blocks, reasoning in block quotes, and tool output in collapsible sections. |
 | JSON | One structure for all three sources (`format_version` 1). The top level holds the conversation info; `blocks` holds each question or answer; each block's `entries` holds its items, with the fields `role`, `category`, `title`, `text`, `output` and `attributes`; sub-agent conversations go in `children`. |
 | CSV | One row per item, saved as UTF-8 with BOM so Excel and Numbers display non-ASCII text correctly. Sub-agent items get rows of their own; `depth` (nesting level) and `parent` (the owning item) show how they nest. |
 | Text | Plain text. Sub-agent conversations are indented. |
 
+### Interface language
+
+1. Open Settings… (⌘,) and under Language choose System, 繁體中文 (Traditional Chinese) or English.
+2. Text in the app and labels in exported files switch right away. Menu bar items and other text supplied by macOS switch after you reopen the app.
+3. System picks the first supported language in the preferred-language order of macOS (System Settings → General → Language & Region), and English when none is supported.
+
+Conversation content itself is never translated; only the text the app writes changes.
+
 ### App icons
 
-| Graphite (default) | Document | Timeline | Layers |
+| Graphite Export (default) | Chat to Document | Timeline Select | Mono Layers |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/images/icon-graphite.png" width="80" alt="Graphite"> | <img src="docs/images/icon-document.png" width="80" alt="Document"> | <img src="docs/images/icon-timeline.png" width="80" alt="Timeline"> | <img src="docs/images/icon-layers.png" width="80" alt="Layers"> |
+| <img src="docs/images/icon-graphite.png" width="80" alt="Graphite Export"> | <img src="docs/images/icon-document.png" width="80" alt="Chat to Document"> | <img src="docs/images/icon-timeline.png" width="80" alt="Timeline Select"> | <img src="docs/images/icon-layers.png" width="80" alt="Mono Layers"> |
 
 **How to change the icon:**
-1. In the menu bar, open the app menu (SessionHistoryExporter) and choose 設定⋯ (Settings, ⌘,).
+1. In the menu bar, open the app menu (SessionHistoryExporter) and choose Settings… (⌘,).
 2. Click the icon you like. The Dock icon changes at once.
 3. Finder and Launchpad update a little later. Launchpad caches icons; if it does not update, log out and back in.
-4. To go back, choose 石墨匯出 (Graphite).
+4. To go back, choose Graphite Export.
 
 **Technical note:**
 - A custom icon is stored inside the app.
@@ -336,9 +357,9 @@ CODEX_HOME=/path/to/codex /Applications/SessionHistoryExporter.app/Contents/MacO
   - When the format does not match, this tool stops reading and says the data format differs from the supported version, instead of exporting content that may be wrong.
 - **Codex sub-agents:** Codex does not keep every sub-agent conversation on your Mac. For one that was not kept, the export only notes that.
 - **Antigravity:** its data format was worked out from local data, so it is the source most likely to break after an app update.
-- **Images:** they are not embedded in exports; they are marked "[圖片]" ("[image]").
+- **Images:** they are not embedded in exports; they are marked "[Image]" (「[圖片]」 in Chinese).
 - **Export count:** one conversation per export.
-- **Interface language:** Traditional Chinese only, for now. This README gives the English meaning of each label.
+- **Interface language:** English and Traditional Chinese only. With System chosen, a Mac set to Simplified Chinese or another language shows English.
 - **Notarization:** the app is not notarized by Apple; build it from source.
 
 ### Development
@@ -350,7 +371,7 @@ Sources/SessionHistoryExporter   App entry point
 Tests/SessionHistoryCoreTests    Unit tests (Swift Testing)
 scripts/build_app.sh             Builds the .app; --install installs it to /Applications
 scripts/render_icons.sh          Regenerates packaging/AppIcon.icns and the icon previews in docs/images
-packaging/                       Info.plist and the bundled icon
+packaging/                       Info.plist, the bundled icon and localized app names (*.lproj)
 ```
 
 Common commands:
@@ -370,6 +391,7 @@ open Package.swift
 - `open Package.swift` opens the whole project in Xcode, where SwiftUI previews work.
 - **Adding a source:** implement the `SessionSource` protocol (`listSessions()` and `loadTranscript(for:)`), then add it to `AppModel.defaultSources()`.
 - **Changing an icon:** after editing `Sources/SessionHistoryUI/Icons/AppIconArtwork.swift`, run `scripts/render_icons.sh` to update the bundled icon and the previews.
+- **Interface text:** every piece of text is written once in both languages with `tr("中文", "English")` (defined in `Sources/SessionHistoryCore/Support/Localization.swift`). Change both when you add or edit text.
 
 ### License
 

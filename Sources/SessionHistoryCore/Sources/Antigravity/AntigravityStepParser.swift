@@ -61,11 +61,11 @@ struct AntigravityStepParser {
     var result: AntigravityParsedConversation {
         var warnings: [String] = []
         if undecodable > 0 {
-            warnings.append("有 \(undecodable) 個步驟無法解碼，已略過。")
+            warnings.append(tr("有 \(undecodable) 個步驟無法解碼，已略過。", "Skipped \(undecodable) step(s) that could not be decoded."))
         }
         if !unsupported.isEmpty {
-            let kinds = unsupported.keys.sorted().map { "類型 \($0)（\(unsupported[$0]!) 個）" }.joined(separator: "、")
-            warnings.append("有尚未支援的步驟已略過：\(kinds)。")
+            let kinds = unsupported.keys.sorted().map { tr("類型 \($0)（\(unsupported[$0]!) 個）", "type \($0) (\(unsupported[$0]!))") }.joined(separator: tr("、", ", "))
+            warnings.append(tr("有尚未支援的步驟已略過：\(kinds)。", "Skipped unsupported steps: \(kinds)."))
         }
         return AntigravityParsedConversation(entries: entries, subagentSlots: slots, warnings: warnings)
     }
@@ -87,9 +87,9 @@ struct AntigravityStepParser {
         case StepType.error:
             let error = message.message(at: [24, 3])
             let text = error?.string(1) ?? error?.string(2) ?? ""
-            addSystem(id, date, title: "錯誤", text: text)
+            addSystem(id, date, title: tr("錯誤", "Error"), text: text)
         case StepType.checkpoint:
-            addSystem(id, date, title: "對話壓縮摘要", text: message.string(at: [30, 5]) ?? "")
+            addSystem(id, date, title: tr("對話壓縮摘要", "Conversation compaction summary"), text: message.string(at: [30, 5]) ?? "")
         case StepType.agentMessage:
             consumeAgentMessage(message.message(114), id: id, date: date)
         default:
@@ -110,7 +110,7 @@ struct AntigravityStepParser {
         }
         for (offset, call) in response.messages(7).enumerated() {
             let callID = call.string(1) ?? "\(id)#tool\(offset)"
-            addTool(name: call.string(2) ?? "工具", arguments: call.string(3) ?? "", callID: callID,
+            addTool(name: call.string(2) ?? tr("工具", "Tool"), arguments: call.string(3) ?? "", callID: callID,
                     id: "\(id)#tool\(offset)", date: date)
         }
     }
@@ -120,14 +120,14 @@ struct AntigravityStepParser {
         let callID = call?.string(1) ?? id
         if toolEntries[callID] == nil {
             // The call was not in a model response we read (or had no id): show it from the result.
-            addTool(name: call?.string(2) ?? "工具", arguments: call?.string(3) ?? "", callID: callID, id: id, date: date)
+            addTool(name: call?.string(2) ?? tr("工具", "Tool"), arguments: call?.string(3) ?? "", callID: callID, id: id, date: date)
         }
         guard let index = toolEntries[callID] else { return }
         let output = message.string(at: [140, 2, 1]) ?? ""
 
         switch status {
-        case 7: entries[index].attributes.append(EntryAttribute("狀態", "錯誤"))
-        case 6: entries[index].attributes.append(EntryAttribute("狀態", "已取消"))
+        case 7: entries[index].attributes.append(EntryAttribute(tr("狀態", "Status"), tr("錯誤", "Error")))
+        case 6: entries[index].attributes.append(EntryAttribute(tr("狀態", "Status"), tr("已取消", "Canceled")))
         default: break
         }
 
@@ -157,10 +157,10 @@ struct AntigravityStepParser {
         if let parent = parentConversationID, envelope?.string(3) == parent {
             // The task a parent agent gave this sub-agent: the sub-agent's "question".
             entries.append(TranscriptEntry(id: id, timestamp: date, role: .user, category: .message, text: body,
-                                           attributes: [EntryAttribute("來源", "父代理")]))
+                                           attributes: [EntryAttribute(tr("來源", "From"), tr("父代理", "Parent agent"))]))
             return
         }
-        let title = message.string(at: [2, 1]) ?? "其他代理傳來的訊息"
+        let title = message.string(at: [2, 1]) ?? tr("其他代理傳來的訊息", "Message from another agent")
         addSystem(id, date, title: title, text: body)
     }
 
@@ -170,21 +170,21 @@ struct AntigravityStepParser {
         let input = JSONValue.object(arguments) ?? [:]
         func string(_ key: String) -> String? { input[key] as? String }
         var attributes: [EntryAttribute] = []
-        if let summary = string("toolSummary"), !summary.isEmpty { attributes.append(EntryAttribute("說明", summary)) }
+        if let summary = string("toolSummary"), !summary.isEmpty { attributes.append(EntryAttribute(tr("說明", "Description"), summary)) }
 
         var entry: TranscriptEntry
         switch name {
         case "run_command":
-            if let cwd = string("Cwd"), !cwd.isEmpty { attributes.append(EntryAttribute("工作目錄", cwd)) }
-            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: "執行指令",
+            if let cwd = string("Cwd"), !cwd.isEmpty { attributes.append(EntryAttribute(tr("工作目錄", "Working directory"), cwd)) }
+            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: tr("執行指令", "Run command"),
                                     text: string("CommandLine") ?? "", textStyle: .code(language: "bash"), attributes: attributes)
         case "view_file", "read_file":
             var detail = string("AbsolutePath") ?? string("Path") ?? ""
-            if let start = input["StartLine"], let end = input["EndLine"] { detail += "（第 \(start)–\(end) 行）" }
-            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: "讀取檔案",
+            if let start = input["StartLine"], let end = input["EndLine"] { detail += tr("（第 \(start)–\(end) 行）", " (lines \(start)–\(end))") }
+            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: tr("讀取檔案", "Read file"),
                                     text: detail, textStyle: .plain, attributes: attributes)
         case "search_web":
-            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: "網路搜尋",
+            entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: tr("網路搜尋", "Web search"),
                                     text: string("query") ?? string("Query") ?? "", textStyle: .plain, attributes: attributes)
         case "replace_file_content", "multi_replace_file_content", "edit_file":
             let chunks = input["ReplacementChunks"] as? [[String: Any]] ?? [input]
@@ -192,14 +192,14 @@ struct AntigravityStepParser {
                 TextHelpers.simpleDiff(old: $0["TargetContent"] as? String ?? $0["Target"] as? String ?? "",
                                        new: $0["ReplacementContent"] as? String ?? $0["Replacement"] as? String ?? "")
             }.joined(separator: "\n")
-            if let description = string("Description"), !description.isEmpty { attributes.append(EntryAttribute("修改說明", description)) }
-            attributes.insert(EntryAttribute("類型", "修改"), at: 0)
+            if let description = string("Description"), !description.isEmpty { attributes.append(EntryAttribute(tr("修改說明", "Change description"), description)) }
+            attributes.insert(EntryAttribute(tr("類型", "Type"), tr("修改", "Update")), at: 0)
             entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .fileChange,
                                     title: string("TargetFile") ?? string("Path") ?? "", text: diff,
                                     textStyle: .code(language: "diff"), attributes: attributes)
         case "write_to_file":
             let path = string("TargetFile") ?? string("Path") ?? ""
-            attributes.insert(EntryAttribute("類型", input["Overwrite"] as? Bool == true ? "覆寫" : "寫入"), at: 0)
+            attributes.insert(EntryAttribute(tr("類型", "Type"), input["Overwrite"] as? Bool == true ? tr("覆寫", "Overwrite") : tr("寫入", "Write")), at: 0)
             entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .fileChange, title: path,
                                     text: string("CodeContent") ?? "", textStyle: .code(language: TextHelpers.language(forPath: path)),
                                     attributes: attributes)
@@ -207,7 +207,7 @@ struct AntigravityStepParser {
             let agents = input["Subagents"] as? [[String: Any]] ?? []
             let prompts = agents.compactMap { $0["Prompt"] as? String }.joined(separator: "\n\n---\n\n")
             entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .subagent,
-                                    title: string("toolSummary") ?? "子代理", text: prompts, textStyle: .plain)
+                                    title: string("toolSummary") ?? tr("子代理", "Sub-agent"), text: prompts, textStyle: .plain)
         default:
             var shown = input
             shown["toolSummary"] = nil

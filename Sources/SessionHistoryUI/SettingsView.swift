@@ -1,15 +1,41 @@
 import SwiftUI
+import SessionHistoryCore
 
 /// The Settings window (app menu > 設定…, ⌘,). `Settings { SettingsView() }` in the
 /// App declaration creates the window and its menu item.
 public struct SettingsView: View {
     @State private var selected = AppIconManager.current
     @State private var problem: String?
+    // @Bindable gives `$languageSettings.preference` for the picker.
+    @Bindable private var languageSettings = LanguageSettings.shared
 
     public init() {}
 
     public var body: some View {
         Form {
+            Section {
+                Picker(tr("介面語言", "Language"), selection: $languageSettings.preference) {
+                    ForEach(LanguagePreference.allCases) { preference in
+                        Text(name(of: preference)).tag(preference)
+                    }
+                }
+                Text(tr("app 裡的文字與匯出檔案中的標籤會立即切換。",
+                        "Text in the app and labels in exported files switch right away."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if languageSettings.needsRelaunchForMenus {
+                    Label(tr("選單列會在重新開啟 app 後換成\(languageSettings.language.nativeName)。",
+                             "The menu bar switches to \(languageSettings.language.nativeName) after you reopen the app."),
+                          systemImage: "arrow.clockwise.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } header: {
+                Text(tr("語言", "Language"))
+            }
+
             Section {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(AppIconStyle.allCases) { style in
@@ -20,7 +46,7 @@ public struct SettingsView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                Text("選擇後立刻套用到 Dock；Finder 與 Launchpad 可能要稍等一下才會更新。選回「\(AppIconStyle.bundled.displayName)」就會還原成內建圖示。")
+                Text(tr("選擇後立刻套用到 Dock；Finder 與 Launchpad 可能要稍等一下才會更新。選回「\(AppIconStyle.bundled.displayName)」就會還原成內建圖示。", "The Dock updates right away; Finder and Launchpad may take a moment. Choose “\(AppIconStyle.bundled.displayName)” to restore the built-in icon."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -31,7 +57,7 @@ public struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } header: {
-                Text("App 圖示")
+                Text(tr("App 圖示", "App Icon"))
             }
         }
         .formStyle(.grouped)
@@ -39,6 +65,19 @@ public struct SettingsView: View {
         .frame(width: 560)
         // The window takes the form's natural height instead of a default size.
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+extension SettingsView {
+    /// Option names: languages in their own language, so anyone can find theirs.
+    private func name(of preference: LanguagePreference) -> String {
+        switch preference {
+        case .system:
+            tr("跟隨系統（\(languageSettings.systemLanguage.nativeName)）",
+               "System (\(languageSettings.systemLanguage.nativeName))")
+        case .traditionalChinese: AppLanguage.traditionalChinese.nativeName
+        case .english: AppLanguage.english.nativeName
+        }
     }
 }
 
@@ -56,7 +95,7 @@ private struct IconChoice: View {
                     .frame(width: 84, height: 84)
                 Text(style.displayName)
                     .font(.callout)
-                Text(style == .bundled ? "預設" : " ")
+                Text(style == .bundled ? tr("預設", "Default") : " ")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

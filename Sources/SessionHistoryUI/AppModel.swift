@@ -26,11 +26,11 @@ enum QuickSelection: CaseIterable {
 
     var title: String {
         switch self {
-        case .all: "全部"
-        case .questions: "只選問題"
-        case .answers: "只選回答"
-        case .none: "全不選"
-        case .invert: "反選"
+        case .all: tr("全部", "All")
+        case .questions: tr("只選問題", "Questions Only")
+        case .answers: tr("只選回答", "Answers Only")
+        case .none: tr("全不選", "None")
+        case .invert: tr("反選", "Invert")
         }
     }
 }
@@ -113,7 +113,7 @@ final class AppModel {
             }
         }
         guard let source = sources[kind] else {
-            sessionStates[kind] = .failed("找不到這個來源的讀取模組。")
+            sessionStates[kind] = .failed(tr("找不到這個來源的讀取模組。", "No reader is available for this source."))
             return
         }
         sessionStates[kind] = .loading
@@ -121,6 +121,49 @@ final class AppModel {
             sessionStates[kind] = .loaded(try await source.listSessions())
         } catch {
             sessionStates[kind] = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Text made while reading (names of untitled sessions, tool titles, warnings, error
+    /// messages) is in the language of that moment, so read what is on screen again.
+    /// Lists and the open conversation stay visible meanwhile, and the checked rows are kept.
+    func reloadAfterLanguageChange() async {
+        for (kind, state) in sessionStates {
+            guard let source = sources[kind] else { continue }
+            switch state {
+            case .loaded:
+                if let fresh = try? await source.listSessions() {
+                    sessionStates[kind] = .loaded(fresh)
+                }
+            case .failed:
+                sessionStates[kind] = nil
+                if kind == selectedSource { await loadSessionsForSelectedSource() }
+            case .idle, .loading:
+                break
+            }
+        }
+        if case .failure = exportResult { exportResult = nil }
+        switch transcriptState {
+        case .loaded(let current):
+            guard let session = selectedSession, let source = sources[session.source] else { return }
+            let selected = selectedBlockIDs
+            let expanded = expandedBlockIDs
+            guard let fresh = try? await source.loadTranscript(for: session),
+                  selectedSessionID == session.id else { return }
+            transcriptState = .loaded(fresh)
+            if fresh.blocks.count == current.blocks.count {
+                selectedBlockIDs = selected
+                expandedBlockIDs = expanded
+            } else {
+                // The conversation changed on disk meanwhile: start over like a new load.
+                selectedBlockIDs = Set(fresh.blocks.map(\.id))
+                expandedBlockIDs = []
+                selectionAnchor = nil
+            }
+        case .failed:
+            await loadSelectedTranscript()
+        case .idle, .loading:
+            break
         }
     }
 

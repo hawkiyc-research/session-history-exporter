@@ -8,6 +8,12 @@ public struct RootView: View {
 
     public init() {}
 
+    /// Title of the main window (also shown in the Window menu), in the language chosen
+    /// when the app starts.
+    public static var windowTitle: String {
+        tr("對話紀錄匯出工具", "Session History Exporter")
+    }
+
     public var body: some View {
         NavigationSplitView {
             SourceSidebar()
@@ -24,6 +30,11 @@ public struct RootView: View {
         .environment(model)
         .onChange(of: model.options) {
             model.saveOptions()
+        }
+        // Views redraw by themselves (they read the language through tr()); text that
+        // was produced while reading data has to be read again.
+        .onChange(of: LanguageSettings.shared.language) {
+            Task { await model.reloadAfterLanguageChange() }
         }
         .onChange(of: model.selectedSource) {
             // A session id from another source would never match; start fresh.
@@ -53,6 +64,6 @@ struct SourceSidebar: View {
             }
             .tag(kind)
         }
-        .navigationTitle("來源")
+        .navigationTitle(tr("來源", "Sources"))
     }
 }

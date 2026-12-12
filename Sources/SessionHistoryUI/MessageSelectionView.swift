@@ -17,18 +17,18 @@ struct MessageSelectionView: View {
     private var content: some View {
         if model.selectedSession == nil {
             ContentUnavailableView(
-                "尚未選擇對話",
+                tr("尚未選擇對話", "No Conversation Selected"),
                 systemImage: "checklist",
-                description: Text("在中間的清單選擇一段對話，就可以在這裡勾選要匯出的訊息。")
+                description: Text(tr("在中間的清單選擇一段對話，就可以在這裡勾選要匯出的訊息。", "Choose a conversation in the middle list, then check the messages to export here."))
             )
         } else {
             switch model.transcriptState {
             case .idle, .loading:
-                ProgressView("讀取對話內容…")
+                ProgressView(tr("讀取對話內容…", "Loading conversation…"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed(let message):
                 ContentUnavailableView {
-                    Label("無法讀取這段對話", systemImage: "exclamationmark.triangle")
+                    Label(tr("無法讀取這段對話", "Could Not Read This Conversation"), systemImage: "exclamationmark.triangle")
                 } description: {
                     Text(message)
                 }

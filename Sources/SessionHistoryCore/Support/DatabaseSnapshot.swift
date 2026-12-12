@@ -60,7 +60,7 @@ final class DatabaseSnapshot {
         // COPYFILE_CLONE makes an APFS clone and silently falls back to a normal copy.
         let flags = copyfile_flags_t(COPYFILE_CLONE)
         guard copyfile(source, destination, nil, flags) == 0 else {
-            throw SourceError.readFailed(detail: "無法複製 \(source)：\(String(cString: strerror(errno)))")
+            throw SourceError.readFailed(detail: tr("無法複製 \(source)：\(String(cString: strerror(errno)))", "Could not copy \(source): \(String(cString: strerror(errno)))"))
         }
     }
 }

@@ -56,7 +56,7 @@ public struct AntigravitySource: SessionSource {
         let columns = try db.columnNames(of: "conversation_summaries")
         guard summaryColumns.isSubset(of: columns) else {
             let missing = summaryColumns.subtracting(columns).sorted().joined(separator: ", ")
-            throw SourceError.unsupportedSchema(detail: "conversation_summaries 資料表缺少欄位：\(missing)")
+            throw SourceError.unsupportedSchema(detail: tr("conversation_summaries 資料表缺少欄位：\(missing)", "the conversation_summaries table is missing columns: \(missing)"))
         }
         let agentColumn = columns.contains("agent_name") ? "agent_name" : "''"
         var rows: [SummaryRow] = []
@@ -113,9 +113,9 @@ public struct AntigravitySource: SessionSource {
             let row = candidate.row
             let title = [row.title, row.preview, first.prompt.flatMap { TextHelpers.firstLine($0) } ?? ""]
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .first { !$0.isEmpty } ?? "（無標題）"
+                .first { !$0.isEmpty } ?? tr("（無標題）", "(Untitled)")
             var details = [candidate.root.lastPathComponent == "antigravity-cli" ? "Antigravity CLI" : "Antigravity"]
-            if candidate.children > 0 { details.append("子代理 \(candidate.children) 個") }
+            if candidate.children > 0 { details.append(tr("子代理 \(candidate.children) 個", "Sub-agents: \(candidate.children)")) }
             sessions.append(SessionSummary(
                 source: .antigravity,
                 sessionID: row.id,
@@ -162,7 +162,7 @@ public struct AntigravitySource: SessionSource {
         )
         var parsed = try await Self.loadConversation(id, parentID: nil, depth: 0, context: context)
         if parsed.entries.isEmpty {
-            parsed.warnings.insert("這段對話沒有可匯出的內容。", at: 0)
+            parsed.warnings.insert(tr("這段對話沒有可匯出的內容。", "This conversation has nothing to export."), at: 0)
         }
         return Transcript(session: session, entries: parsed.entries, warnings: parsed.warnings)
     }
@@ -177,7 +177,7 @@ public struct AntigravitySource: SessionSource {
         let path = conversationPath(id, in: context.root)
         guard FileManager.default.fileExists(atPath: path) else {
             return AntigravityParsedConversation(entries: [], subagentSlots: [],
-                                                 warnings: ["子代理對話 \(id) 的內容檔不在本機，只列出名稱。"])
+                                                 warnings: [tr("子代理對話 \(id) 的內容檔不在本機，只列出名稱。", "The content file of sub-agent conversation \(id) is not on this Mac; only its name is listed.")])
         }
         let snapshot = try DatabaseSnapshot(of: URL(fileURLWithPath: path))
         let db = try snapshot.open()
@@ -185,7 +185,7 @@ public struct AntigravitySource: SessionSource {
         let required: Set<String> = ["idx", "step_type", "status", "step_payload"]
         guard required.isSubset(of: columns) else {
             let missing = required.subtracting(columns).sorted().joined(separator: ", ")
-            throw SourceError.unsupportedSchema(detail: "steps 資料表缺少欄位：\(missing)")
+            throw SourceError.unsupportedSchema(detail: tr("steps 資料表缺少欄位：\(missing)", "the steps table is missing columns: \(missing)"))
         }
 
         var raw: [(index: Int, type: Int, status: Int, payload: Data)] = []
@@ -236,15 +236,15 @@ public struct AntigravitySource: SessionSource {
                     id: "\(id):subagent:\(job.id)",
                     timestamp: child.entries.first?.timestamp,
                     role: .tool, category: .subagent,
-                    title: name.isEmpty ? "子代理" : "子代理（\(name)）",
+                    title: name.isEmpty ? tr("子代理", "Sub-agent") : tr("子代理（\(name)）", "Sub-agent (\(name))"),
                     text: "", textStyle: .plain,
-                    attributes: name.isEmpty ? [] : [EntryAttribute("代理類型", name)],
+                    attributes: name.isEmpty ? [] : [EntryAttribute(tr("代理類型", "Agent type"), name)],
                     children: child.entries
                 ))
             }
         }
         if !unlinked.isEmpty {
-            parsed.warnings.append("有 \(unlinked.count) 個子代理找不到啟動它的步驟（Antigravity 只留下子代理本身的紀錄），已依開始時間放進對話中。")
+            parsed.warnings.append(tr("有 \(unlinked.count) 個子代理找不到啟動它的步驟（Antigravity 只留下子代理本身的紀錄），已依開始時間放進對話中。", "No starting step was found for \(unlinked.count) sub-agent(s) (Antigravity kept only the sub-agents' own records); they were placed in the conversation by start time."))
         }
         for entry in unlinked {
             let position = entry.timestamp.flatMap { time in
