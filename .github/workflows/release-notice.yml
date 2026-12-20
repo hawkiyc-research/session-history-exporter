@@ -1,0 +1,42 @@
+name: Release notice
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch' && 'Preview Homebrew sync' ||
+      (github.event.release.prerelease || github.event.release.draft) && 'Ignore preview release' ||
+      'Stable release' }}
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  notice:
+    if: >-
+      github.repository == 'hawkiyc-research/session-history-exporter' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      # Release runs use a tag ref. Only a separate workflow on main may request OIDC.
+      - name: Check release format without running code from the tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo 'Requesting a preview only.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          jq -e '
+            (.release.tag_name | ltrimstr("v")) as $version |
+            .action == "published" and
+            .release.draft == false and .release.prerelease == false and
+            (.release.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) and
+            ([.release.assets[] | select(.name == ("SessionHistoryExporter-" + $version + ".zip")
+              and .state == "uploaded" and .size > 0)] | length == 1)
+          ' "$GITHUB_EVENT_PATH" > /dev/null || {
+            echo '::error::Publish a stable vX.Y.Z release with SessionHistoryExporter-X.Y.Z.zip attached. If added later, sync from the tap.'
+            exit 1
+          }

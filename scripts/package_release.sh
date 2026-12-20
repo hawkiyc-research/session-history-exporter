@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Pack the built app into the ZIP that is attached to a GitHub Release.
+#
+# Usage:   scripts/build_app.sh && scripts/package_release.sh
+# Env:     DIST_DIR=<path>             (default: <repo>/dist)
+#
+# The version comes from the built app. The Homebrew tap expects this exact file
+# name, a single app at the top level and an arm64 executable.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APP_NAME="SessionHistoryExporter"
+DIST_DIR="${DIST_DIR:-$ROOT/dist}"
+APP_DIR="$DIST_DIR/$APP_NAME.app"
+
+case "${1:-}" in
+    "") ;;
+    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
+esac
+
+[[ -d "$APP_DIR" ]] || { echo "Build the app first: scripts/build_app.sh" >&2; exit 1; }
+
+plist_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$2/Info.plist"; }
+VERSION="$(plist_value CFBundleShortVersionString "$APP_DIR/Contents")"
+if [[ "$VERSION" != "$(plist_value CFBundleShortVersionString "$ROOT/packaging")" ]]; then
+    echo "The built app is version $VERSION, not the one in packaging/Info.plist. Build it again." >&2
+    exit 1
+fi
+if ! file -b "$APP_DIR/Contents/MacOS/$APP_NAME" | grep -q 'arm64'; then
+    echo "The release ZIP needs an arm64 build (Apple silicon)." >&2
+    exit 1
+fi
+
+ZIP="$DIST_DIR/$APP_NAME-$VERSION.zip"
+# A published file must never change, so do not replace an existing one silently.
+[[ ! -e "$ZIP" ]] || { echo "$ZIP already exists. Move it away first." >&2; exit 1; }
+
+# Debug symbols hold the folder paths of the Mac that built the app. Strip them from a
+# copy, then sign that copy again because stripping changes the executable.
+RELEASE_APP="$DIST_DIR/release/$APP_NAME.app"
+mkdir -p "$DIST_DIR/release"
+ditto --norsrc --noextattr --noqtn "$APP_DIR" "$RELEASE_APP"
+strip -S "$RELEASE_APP/Contents/MacOS/$APP_NAME"
+codesign --force --sign - --timestamp=none "$RELEASE_APP"
+codesign --verify --deep --strict "$RELEASE_APP"
+if grep -qaF "$HOME/" "$RELEASE_APP/Contents/MacOS/$APP_NAME"; then
+    echo "The executable still contains paths of this Mac. Not packing it." >&2
+    exit 1
+fi
+
+# Leave out Finder metadata; the signature is stored in regular files.
+ditto -c -k --norsrc --noextattr --noqtn --keepParent "$RELEASE_APP" "$ZIP"
+echo "==> Packed: $ZIP"
+shasum -a 256 "$ZIP"

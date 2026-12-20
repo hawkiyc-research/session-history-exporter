@@ -1,0 +1,45 @@
+name: Notify Homebrew tap
+
+on:
+  workflow_run:
+    workflows: [Release notice]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    # Skipped until the public client ID of the tap's GitHub App is set as a repository variable.
+    if: >-
+      vars.TAP_APP_CLIENT_ID != '' &&
+      github.repository == 'hawkiyc-research/session-history-exporter' && github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/release-notice.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      ((github.event.workflow_run.event == 'release' &&
+        github.event.workflow_run.display_title == 'Stable release') ||
+       (github.event.workflow_run.event == 'workflow_dispatch' &&
+        github.event.workflow_run.head_branch == 'main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      # No checkout, artifacts or code from the release workflow are consumed.
+      - name: Get a short-lived token for Actions on the tap only
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.TAP_APP_CLIENT_ID }}
+          owner: hawkiyc-research
+          repositories: homebrew-tap
+          permission-actions: write
+      - name: Ask the tap to verify this app from its own source list
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          DRY_RUN: ${{ github.event.workflow_run.event != 'release' }}
+        run: |
+          set -euo pipefail
+          gh workflow run sync-casks.yml --repo hawkiyc-research/homebrew-tap \
+            --ref main -f cask=session-history-exporter -f dry_run="$DRY_RUN" | tee -a "$GITHUB_STEP_SUMMARY"
