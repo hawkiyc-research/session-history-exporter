@@ -39,13 +39,29 @@
 
 | 來源 | 讀取的位置 | 清單上顯示的名稱 |
 |---|---|---|
-| ChatGPT（Codex） | `~/.codex` 裡的 `state_*.sqlite`、`thread_history_*.sqlite` | ChatGPT 桌面 app 的 Codex 側邊欄名稱 |
-| Claude（Claude Code） | `~/.claude/projects` 裡的對話紀錄（`.jsonl`）；Claude 桌面版的對話資訊在 `~/Library/Application Support/Claude/claude-code-sessions` | 依序採用：Claude 桌面版側邊欄的標題、Claude Code 的自訂標題、第一則訊息 |
-| Antigravity | `~/.gemini/antigravity`、`~/.gemini/antigravity-cli` 裡的 `conversation_summaries.db` 和 `conversations/*.db` | Antigravity 側邊欄的標題 |
+| ChatGPT（Codex） | `~/.codex` 裡的 `state_*.sqlite`、`thread_history_*.sqlite`、`session_index.jsonl` | ChatGPT 桌面 app 的 Codex 側邊欄名稱 |
+| Claude（Claude Code） | `~/.claude/projects`、`~/.config/claude/projects` 裡的對話紀錄（`.jsonl`）；Claude 桌面版的對話資訊在 `~/Library/Application Support/Claude/claude-code-sessions` | 依序採用：Claude 桌面版側邊欄的標題、Claude Code 的自訂標題、第一則訊息 |
+| Antigravity | `~/.gemini` 底下 `antigravity`、`antigravity-ide`、`antigravity-cli` 三個資料夾裡的 `conversation_summaries.db` 和 `conversations/*.db`；只有舊格式（`.pb`）的對話，改讀 `brain` 資料夾裡的純文字紀錄 | Antigravity 側邊欄的標題 |
 
 **不支援的對話：** 這個工具只讀取上述 app 存在本機的對話。下面兩種對話存放在伺服器上，不在本機，所以讀不到：
 - 網頁版或桌面 app 裡的一般 ChatGPT 聊天。
 - Claude.ai 的一般聊天。
+
+### 舊版 app 的對話
+
+這三個工具都改過存放對話的位置或格式。下表是較早版本留下的對話能匯出到什麼程度：
+
+| 來源 | 可以匯出 | 無法匯出 |
+|---|---|---|
+| ChatGPT（Codex） | 問題、回答、檔案修改、網路搜尋、MCP 工具呼叫 | 執行的指令和指令輸出；推理過程也可能不完整 |
+| Claude（Claude Code） | 全部內容，包括子代理對話 | 已經被 Claude Code 刪除的對話（預設只保留 30 天） |
+| Antigravity | 資料庫格式（`.db`）的對話；舊格式（`.pb`）的對話，需要本機還留有它的純文字紀錄 | 沒有純文字紀錄的 `.pb` 對話，清單上會列出，但讀不到內容 |
+
+**Codex 的指令為什麼會缺：**
+- 早期版本的 Codex 把對話存成 `~/.codex/sessions` 底下的檔案。更新之後，Codex 會把舊對話轉進資料庫，但沒有轉入執行過的指令。
+- 這個工具只讀資料庫，所以匯出檔裡不會有那些指令。實際測試中，大約從 Codex 0.149（2026 年 8 月）開始，多數對話才有指令紀錄。
+- 原始檔案仍然留在 `~/.codex/sessions`，需要時可以自行查看。
+- 如果 app 顯示 Codex 的版本可能太舊，請更新 ChatGPT / Codex 並開啟一次，再按「重新整理」。
 
 ### 系統需求
 
@@ -144,8 +160,9 @@ app 會記住上次選的來源、格式和內容選項。
 | 變數 | 用途 | 預設值 |
 |---|---|---|
 | `CODEX_HOME` | Codex 資料夾 | `~/.codex` |
-| `CLAUDE_CONFIG_DIR` | Claude Code 設定資料夾 | `~/.claude` |
-| `ANTIGRAVITY_HOME` | Antigravity 資料夾。設定後只讀這一個資料夾 | `~/.gemini/antigravity` 和 `~/.gemini/antigravity-cli` |
+| `CODEX_SQLITE_HOME` | Codex 資料庫所在的資料夾 | 和 `CODEX_HOME` 相同 |
+| `CLAUDE_CONFIG_DIR` | Claude Code 設定資料夾。設定後只讀這一個資料夾 | `~/.claude` 和 `~/.config/claude` |
+| `ANTIGRAVITY_HOME` | Antigravity 資料夾。設定後只讀這一個資料夾 | `~/.gemini` 底下的 `antigravity`、`antigravity-ide` 和 `antigravity-cli` |
 | `SESSION_EXPORTER_WORKERS` | 同時平行讀取的數量 | CPU 核心數減去保留核心數，最少 1 |
 | `SESSION_EXPORTER_RESERVED_CORES` | 保留給其他程式使用的核心數 | `6` |
 
@@ -159,7 +176,10 @@ CODEX_HOME=/path/to/codex /Applications/SessionHistoryExporter.app/Contents/MacO
 
 - **資料格式可能改變：** 三家工具都沒有公開本機資料的格式，app 更新後格式可能會變。
   - 如果遇到格式對不上的情況，這個工具會停止讀取，並顯示「資料格式與目前支援的版本不同」，不會輸出可能有錯的內容。
-- **Codex 子代理：** Codex 沒有在本機保存每一個子代理的對話。沒有保存的子代理，在匯出檔裡只會註明這一點。
+- **舊版 app 的對話：** 有些內容無法匯出，請看「[舊版 app 的對話](#舊版-app-的對話)」。
+- **Codex 子代理：** Codex 的資料庫裡沒有每一個子代理的對話。資料庫裡沒有的子代理，匯出檔只會列出名稱並註明這一點。
+- **Codex 分支對話：** 從另一段對話分支出來的對話，只會匯出分支之後的內容。分支之前的內容，請從原本的對話匯出。
+- **Claude 的 Workflow 工具：** 由它啟動的代理，對話內容不會匯出。
 - **Antigravity：** 它的資料格式是從本機資料推斷出來的，是三個來源裡最可能因為 app 更新而失效的。
 - **圖片：** 不會嵌入匯出檔，只會標示「[圖片]」。
 - **匯出數量：** 一次匯出一段對話。
@@ -235,13 +255,29 @@ Session History Exporter is a local macOS app. It exports conversation history t
 
 | Source | Where it reads | Name shown in the list |
 |---|---|---|
-| ChatGPT (Codex) | `state_*.sqlite` and `thread_history_*.sqlite` in `~/.codex` | The Codex sidebar name in the ChatGPT desktop app |
-| Claude (Claude Code) | Transcripts (`.jsonl`) in `~/.claude/projects`; Claude desktop app session info in `~/Library/Application Support/Claude/claude-code-sessions` | In order: the Claude desktop sidebar title, the Claude Code custom title, the first message |
-| Antigravity | `conversation_summaries.db` and `conversations/*.db` in `~/.gemini/antigravity` and `~/.gemini/antigravity-cli` | The Antigravity sidebar title |
+| ChatGPT (Codex) | `state_*.sqlite`, `thread_history_*.sqlite` and `session_index.jsonl` in `~/.codex` | The Codex sidebar name in the ChatGPT desktop app |
+| Claude (Claude Code) | Transcripts (`.jsonl`) in `~/.claude/projects` and `~/.config/claude/projects`; Claude desktop app session info in `~/Library/Application Support/Claude/claude-code-sessions` | In order: the Claude desktop sidebar title, the Claude Code custom title, the first message |
+| Antigravity | `conversation_summaries.db` and `conversations/*.db` in the `antigravity`, `antigravity-ide` and `antigravity-cli` folders of `~/.gemini`; for conversations that exist only in the old `.pb` format, the plain-text log in the `brain` folder | The Antigravity sidebar title |
 
 **Unsupported conversations:** the tool only reads conversations these apps store on your Mac. These two kinds are kept on the providers' servers, not on your Mac, so they cannot be read:
 - Regular ChatGPT chats, on the web or in the desktop app.
 - Regular Claude.ai chats.
+
+### Conversations from older app versions
+
+All three tools have changed where or how they store conversations. This is what can be exported from conversations that earlier versions left behind:
+
+| Source | Exported | Not exported |
+|---|---|---|
+| ChatGPT (Codex) | Questions, answers, file changes, web searches, MCP tool calls | Commands that were run and their output; reasoning may also be incomplete |
+| Claude (Claude Code) | Everything, including sub-agent conversations | Conversations that Claude Code has deleted (it keeps 30 days by default) |
+| Antigravity | Conversations in the database format (`.db`); those in the old `.pb` format if their plain-text log is still on your Mac | `.pb` conversations without a plain-text log: they are listed, but their content cannot be read |
+
+**Why Codex commands are missing:**
+- Early Codex versions stored conversations as files in `~/.codex/sessions`. After an update, Codex converts old conversations into its database, but not the commands that were run.
+- This tool reads only the database, so those commands are not in the export. In testing, most conversations had command records only from about Codex 0.149 (August 2026) on.
+- The original files are still in `~/.codex/sessions` if you need them.
+- If the app says your Codex version may be too old, update ChatGPT / Codex, open it once, and click Refresh.
 
 ### Requirements
 
@@ -342,8 +378,9 @@ Conversation content itself is never translated; only the text the app writes ch
 | Variable | Purpose | Default |
 |---|---|---|
 | `CODEX_HOME` | Codex folder | `~/.codex` |
-| `CLAUDE_CONFIG_DIR` | Claude Code config folder | `~/.claude` |
-| `ANTIGRAVITY_HOME` | Antigravity folder. When set, only this folder is read | `~/.gemini/antigravity` and `~/.gemini/antigravity-cli` |
+| `CODEX_SQLITE_HOME` | Folder of the Codex databases | Same as `CODEX_HOME` |
+| `CLAUDE_CONFIG_DIR` | Claude Code config folder. When set, only this folder is read | `~/.claude` and `~/.config/claude` |
+| `ANTIGRAVITY_HOME` | Antigravity folder. When set, only this folder is read | `antigravity`, `antigravity-ide` and `antigravity-cli` in `~/.gemini` |
 | `SESSION_EXPORTER_WORKERS` | How many items are read in parallel | CPU cores minus reserved cores, at least 1 |
 | `SESSION_EXPORTER_RESERVED_CORES` | Cores kept free for other apps | `6` |
 
@@ -357,7 +394,10 @@ CODEX_HOME=/path/to/codex /Applications/SessionHistoryExporter.app/Contents/MacO
 
 - **Data formats may change:** none of the three tools documents its local data format, so an app update can change it.
   - When the format does not match, this tool stops reading and says the data format differs from the supported version, instead of exporting content that may be wrong.
-- **Codex sub-agents:** Codex does not keep every sub-agent conversation on your Mac. For one that was not kept, the export only notes that.
+- **Older app versions:** some content cannot be exported; see [Conversations from older app versions](#conversations-from-older-app-versions).
+- **Codex sub-agents:** the Codex database does not contain every sub-agent conversation. For one that is missing, the export only lists its name and says so.
+- **Forked Codex conversations:** a conversation forked from another one is exported only from the fork on. Export the original conversation for the earlier part.
+- **Claude's Workflow tool:** the conversations of agents it starts are not exported.
 - **Antigravity:** its data format was worked out from local data, so it is the source most likely to break after an app update.
 - **Images:** they are not embedded in exports; they are marked "[Image]" (「[圖片]」 in Chinese).
 - **Export count:** one conversation per export.
