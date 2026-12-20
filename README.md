@@ -66,12 +66,44 @@
 ### 系統需求
 
 - macOS 14 Sonoma 或更新版本。
-- 建置需要：Xcode 16 或更新版本，或者含 Swift 6 的 Command Line Tools。
+- 用 Homebrew 安裝，或直接下載 ZIP：需要 Apple 晶片（M 系列）的 Mac。
+- 從原始碼建置：需要 Xcode 16 或更新版本，或者含 Swift 6 的 Command Line Tools。Intel Mac 沒有測試過。
 
-### 安裝（從原始碼建置）
+### 用 Homebrew 安裝（建議）
+
+先安裝 [Homebrew](https://brew.sh/)，再執行：
 
 ```bash
-git clone https://github.com/hawkiyc/session-history-exporter.git
+brew install --cask hawkiyc-research/tap/session-history-exporter
+```
+
+裝好之後，第一次開啟需要手動允許，做法請看「[第一次開啟](#第一次開啟)」。
+
+**更新：**
+
+```bash
+brew update
+```
+
+```bash
+brew upgrade --cask hawkiyc-research/tap/session-history-exporter
+```
+
+**移除：**
+
+```bash
+brew uninstall --cask hawkiyc-research/tap/session-history-exporter
+```
+
+- 移除時會保留 app 的偏好設定。加上 `--zap` 會一併清除。對話紀錄和匯出檔都不受影響。
+- 如果「應用程式」資料夾裡已經有自己建置的同版本 app，安裝指令加上 `--adopt`，就能交給 Homebrew 管理。
+- 版本與指令也可以在[套件頁面](https://hawkiyc-research.github.io/homebrew-tap/cask/session-history-exporter/)查看。
+- 不使用 Homebrew 時，可以到 [GitHub Releases](https://github.com/hawkiyc-research/session-history-exporter/releases) 下載 ZIP，解壓縮後把 app 拖進「應用程式」資料夾。
+
+### 從原始碼建置
+
+```bash
+git clone https://github.com/hawkiyc-research/session-history-exporter.git
 cd session-history-exporter
 scripts/build_app.sh --install
 ```
@@ -86,9 +118,16 @@ scripts/build_app.sh --install
 - 安裝到其他資料夾：`INSTALL_DIR=~/Applications scripts/build_app.sh --install`
 - 更新到新版本：先 `git pull`，再執行一次 `scripts/build_app.sh --install`。
 
-**第一次開啟：**
-- 自己在本機建置的 app，開啟時不會出現「無法驗證開發者」的警告。
-- 如果你拿到的是別人建置好的 `.app`，macOS 會阻擋，因為這個 app 沒有經過 Apple 公證。這時請到「系統設定 → 隱私權與安全性」按「強制打開」，或改成自己從原始碼建置。
+### 第一次開啟
+
+這個 app 沒有經過 Apple 公證。用 Homebrew 或 ZIP 安裝時，macOS 會阻擋第一次開啟：
+1. 開啟 app，出現警告後先關閉警告。
+2. 到「系統設定 → 隱私權與安全性」，找到 SessionHistoryExporter，按「強制打開」。
+3. 之後就能正常開啟。更新到新版本後，可能需要再允許一次。
+
+如果 macOS 顯示的是惡意軟體或檔案損毀警告，請不要繼續開啟。
+
+自己在本機從原始碼建置的 app，不會出現這個警告。
 
 **權限：** 這個工具讀取的都是家目錄下的一般資料夾。目前測試時，不需要另外授予「完整磁碟取用權限」。如果 macOS 跳出存取詢問，選「允許」即可。
 
@@ -184,7 +223,7 @@ CODEX_HOME=/path/to/codex /Applications/SessionHistoryExporter.app/Contents/MacO
 - **圖片：** 不會嵌入匯出檔，只會標示「[圖片]」。
 - **匯出數量：** 一次匯出一段對話。
 - **介面語言：** 只有繁體中文和英文。系統語言是簡體中文或其他語言時，「跟隨系統」會顯示英文。
-- **公證：** 沒有經過 Apple 公證，請從原始碼自行建置。
+- **公證：** 沒有經過 Apple 公證，第一次開啟需要手動允許，請看「[第一次開啟](#第一次開啟)」。
 
 ### 開發
 
@@ -194,6 +233,7 @@ Sources/SessionHistoryUI         SwiftUI 介面、圖示繪製與切換
 Sources/SessionHistoryExporter   App 進入點
 Tests/SessionHistoryCoreTests    單元測試（Swift Testing）
 scripts/build_app.sh             建置 .app；加上 --install 會安裝到 /Applications
+scripts/package_release.sh       把建置好的 .app 打包成發布用的 ZIP，並顯示 SHA-256
 scripts/render_icons.sh          重新產生 packaging/AppIcon.icns 和 docs/images 裡的圖示預覽
 packaging/                       Info.plist、內建圖示、各語言的 app 名稱（*.lproj）
 ```
@@ -216,6 +256,11 @@ open Package.swift
 - **新增資料來源：** 實作 `SessionSource` 協定（`listSessions()` 和 `loadTranscript(for:)`），再加進 `AppModel.defaultSources()`。
 - **修改圖示：** 改完 `Sources/SessionHistoryUI/Icons/AppIconArtwork.swift` 之後，執行 `scripts/render_icons.sh`，更新內建圖示和預覽圖。
 - **介面文字：** 每一段文字都用 `tr("中文", "English")` 把兩種語言寫在一起（定義在 `Sources/SessionHistoryCore/Support/Localization.swift`）。新增或修改文字時，兩種語言要一起改。
+- **發布新版本：**
+  1. 修改 `packaging/Info.plist` 的 `CFBundleShortVersionString` 和 `CFBundleVersion`。
+  2. 依序執行 `scripts/build_app.sh` 和 `scripts/package_release.sh`。
+  3. 建立 `vX.Y.Z` 標籤，並在 GitHub Release 附上 `SessionHistoryExporter-X.Y.Z.zip`。
+  4. 正式版發布後，`.github/workflows` 裡的流程會通知 [homebrew-tap](https://github.com/hawkiyc-research/homebrew-tap) 核對並更新版本。倉庫變數 `TAP_APP_CLIENT_ID` 沒有設定時，會略過通知。
 
 ### 授權
 
@@ -282,12 +327,44 @@ All three tools have changed where or how they store conversations. This is what
 ### Requirements
 
 - macOS 14 Sonoma or later.
-- To build: Xcode 16 or later, or the Command Line Tools with Swift 6.
+- To install with Homebrew or from the ZIP: a Mac with Apple silicon (M series).
+- To build from source: Xcode 16 or later, or the Command Line Tools with Swift 6. Intel Macs are untested.
 
-### Installation (build from source)
+### Install with Homebrew (recommended)
+
+Install [Homebrew](https://brew.sh/) first, then run:
 
 ```bash
-git clone https://github.com/hawkiyc/session-history-exporter.git
+brew install --cask hawkiyc-research/tap/session-history-exporter
+```
+
+The first launch has to be allowed by hand; see [First launch](#first-launch).
+
+**Update:**
+
+```bash
+brew update
+```
+
+```bash
+brew upgrade --cask hawkiyc-research/tap/session-history-exporter
+```
+
+**Uninstall:**
+
+```bash
+brew uninstall --cask hawkiyc-research/tap/session-history-exporter
+```
+
+- Uninstalling keeps the app's preferences. Add `--zap` to remove them too. Your conversations and exported files are never touched.
+- If `/Applications` already holds a copy of the same version that you built yourself, add `--adopt` to the install command to let Homebrew manage it.
+- The [package page](https://hawkiyc-research.github.io/homebrew-tap/en/cask/session-history-exporter/) also lists the version and the commands.
+- Without Homebrew, download the ZIP from [GitHub Releases](https://github.com/hawkiyc-research/session-history-exporter/releases), unzip it and drag the app to the Applications folder.
+
+### Build from source
+
+```bash
+git clone https://github.com/hawkiyc-research/session-history-exporter.git
 cd session-history-exporter
 scripts/build_app.sh --install
 ```
@@ -302,9 +379,16 @@ This command does three things:
 - Install to another folder: `INSTALL_DIR=~/Applications scripts/build_app.sh --install`
 - Update to a new version: run `git pull`, then `scripts/build_app.sh --install` again.
 
-**First launch:**
-- An app you build on your own Mac opens without the "unidentified developer" warning.
-- macOS blocks a `.app` built by someone else, because the app is not notarized by Apple. Allow it with "Open Anyway" in System Settings → Privacy & Security, or build it from source yourself.
+### First launch
+
+The app is not notarized by Apple. When it was installed with Homebrew or from the ZIP, macOS blocks the first launch:
+1. Open the app and close the warning that appears.
+2. In System Settings → Privacy & Security, find SessionHistoryExporter and click "Open Anyway".
+3. From then on it opens normally. You may have to allow it again after an update.
+
+If macOS warns about malware or a damaged file instead, do not open the app.
+
+An app you build from source on your own Mac opens without this warning.
 
 **Permissions:** the tool only reads ordinary folders in your home directory. In testing it needed no Full Disk Access. If macOS asks for access, click Allow.
 
@@ -402,7 +486,7 @@ CODEX_HOME=/path/to/codex /Applications/SessionHistoryExporter.app/Contents/MacO
 - **Images:** they are not embedded in exports; they are marked "[Image]" (「[圖片]」 in Chinese).
 - **Export count:** one conversation per export.
 - **Interface language:** English and Traditional Chinese only. With System chosen, a Mac set to Simplified Chinese or another language shows English.
-- **Notarization:** the app is not notarized by Apple; build it from source.
+- **Notarization:** the app is not notarized by Apple, so the first launch has to be allowed by hand; see [First launch](#first-launch).
 
 ### Development
 
@@ -412,6 +496,7 @@ Sources/SessionHistoryUI         SwiftUI interface, icon drawing and switching
 Sources/SessionHistoryExporter   App entry point
 Tests/SessionHistoryCoreTests    Unit tests (Swift Testing)
 scripts/build_app.sh             Builds the .app; --install installs it to /Applications
+scripts/package_release.sh       Packs the built .app into the release ZIP and prints its SHA-256
 scripts/render_icons.sh          Regenerates packaging/AppIcon.icns and the icon previews in docs/images
 packaging/                       Info.plist, the bundled icon and localized app names (*.lproj)
 ```
@@ -434,6 +519,11 @@ open Package.swift
 - **Adding a source:** implement the `SessionSource` protocol (`listSessions()` and `loadTranscript(for:)`), then add it to `AppModel.defaultSources()`.
 - **Changing an icon:** after editing `Sources/SessionHistoryUI/Icons/AppIconArtwork.swift`, run `scripts/render_icons.sh` to update the bundled icon and the previews.
 - **Interface text:** every piece of text is written once in both languages with `tr("中文", "English")` (defined in `Sources/SessionHistoryCore/Support/Localization.swift`). Change both when you add or edit text.
+- **Releasing a new version:**
+  1. Change `CFBundleShortVersionString` and `CFBundleVersion` in `packaging/Info.plist`.
+  2. Run `scripts/build_app.sh`, then `scripts/package_release.sh`.
+  3. Create the tag `vX.Y.Z` and a GitHub Release with `SessionHistoryExporter-X.Y.Z.zip` attached.
+  4. Once a stable release is published, the workflows in `.github/workflows` ask [homebrew-tap](https://github.com/hawkiyc-research/homebrew-tap) to verify it and update its version. Without the repository variable `TAP_APP_CLIENT_ID`, this notice is skipped.
 
 ### License
 
