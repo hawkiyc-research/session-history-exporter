@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import SessionHistoryCore
 
@@ -35,6 +36,10 @@ public struct RootView: View {
         // was produced while reading data has to be read again.
         .onChange(of: LanguageSettings.shared.language) {
             Task { await model.reloadAfterLanguageChange() }
+        }
+        // Coming back from the chat app: show what was said there meanwhile.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.refresh(automatic: true) }
         }
         .onChange(of: model.selectedSource) {
             // A session id from another source would never match; start fresh.

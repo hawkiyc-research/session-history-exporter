@@ -108,4 +108,41 @@ import Testing
         // Unknown anchor: only the clicked row.
         #expect(BlockSelection.extend([], blocks: blocks, anchor: 999, target: ids[5], selected: true) == [ids[5]])
     }
+
+    /// Blocks of alternating questions and answers with the given entry ids.
+    private func conversation(_ ids: [String]) -> [MessageBlock] {
+        MessageBlock.group(ids.map { id in
+            TranscriptEntry(id: id, role: id.hasPrefix("q") ? .user : .assistant, category: .message, text: id)
+        })
+    }
+
+    @Test func refreshKeepsChecksAndFollowsTheChoiceMadeSoFar() {
+        let old = conversation(["q1", "a1", "q2", "a2"])
+        let new = conversation(["q1", "a1", "q2", "a2", "q3", "a3"])
+        func refreshed(_ selected: Set<Int>) -> Set<Int> { BlockSelection.carryOver(selected, from: old, to: new) }
+        #expect(refreshed([0, 1, 2, 3]) == [0, 1, 2, 3, 4, 5]) // All
+        #expect(refreshed([0, 2]) == [0, 2, 4])                // Questions Only
+        #expect(refreshed([1, 3]) == [1, 3, 5])                // Answers Only
+        #expect(refreshed([]) == [])                           // None
+        #expect(refreshed([0, 3]) == [0, 3])                   // a hand-picked choice is left as it is
+    }
+
+    @Test func refreshHandlesFirstAnswerGrowingAnswerAndRewind() {
+        // The first answer arrives: there is no earlier answer row to follow.
+        let question = conversation(["q1"])
+        let answered = conversation(["q1", "a1"])
+        #expect(BlockSelection.carryOver([0], from: question, to: answered) == [0, 1])
+        #expect(BlockSelection.carryOver([], from: question, to: answered) == [])
+        // An answer that got more entries is still the same row.
+        let grown = conversation(["q1", "a1", "a1b"])
+        #expect(BlockSelection.unchangedPrefix(of: answered, in: grown) == 2)
+        #expect(BlockSelection.carryOver([0], from: answered, to: grown) == [0])
+        // After a rewind the replaced rows are new rows.
+        let rewound = conversation(["q1", "a1", "q9", "a9"])
+        let before = conversation(["q1", "a1", "q2", "a2"])
+        #expect(BlockSelection.unchangedPrefix(of: before, in: rewound) == 2)
+        #expect(BlockSelection.carryOver([0, 2], from: before, to: rewound) == [0, 2])
+        // A shorter conversation never keeps rows that no longer exist.
+        #expect(BlockSelection.carryOver([0, 1, 2, 3], from: before, to: answered) == [0, 1])
+    }
 }

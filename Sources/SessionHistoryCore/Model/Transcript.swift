@@ -103,8 +103,29 @@ public struct Transcript: Sendable {
     }
 }
 
-/// Checkbox range selection (Shift-click), kept free of UI code so it can be tested.
+/// Checkbox logic of the message panel, kept free of UI code so it can be tested.
 public enum BlockSelection {
+    /// Number of leading blocks that are the same rows in both versions of a conversation.
+    /// Rows are compared by kind and first entry, so an answer that grew is still the same row.
+    public static func unchangedPrefix(of old: [MessageBlock], in new: [MessageBlock]) -> Int {
+        zip(old, new).prefix { $0.kind == $1.kind && $0.entries.first?.id == $1.entries.first?.id }.count
+    }
+
+    /// Checked rows after the conversation was read again. Known rows keep their state. A new row
+    /// follows the choice made so far: it is checked when every known row of its kind is checked
+    /// (so "All", "Questions Only", "Answers Only" and "None" stay what they were).
+    public static func carryOver(_ selected: Set<Int>, from old: [MessageBlock], to new: [MessageBlock]) -> Set<Int> {
+        let known = unchangedPrefix(of: old, in: new)
+        var result = Set(new[..<known].map(\.id)).intersection(selected)
+        let everythingChecked = old.allSatisfy { selected.contains($0.id) }
+        for block in new[known...] {
+            let sameKind = old.filter { $0.kind == block.kind }
+            let checked = sameKind.isEmpty ? everythingChecked : sameKind.allSatisfy { selected.contains($0.id) }
+            if checked { result.insert(block.id) }
+        }
+        return result
+    }
+
     /// Sets every block from `anchor` to `target` (inclusive, in list order) to `selected`.
     /// Falls back to the target alone when the anchor is no longer in the list.
     public static func extend(_ current: Set<Int>, blocks: [MessageBlock], anchor: Int?, target: Int, selected: Bool) -> Set<Int> {

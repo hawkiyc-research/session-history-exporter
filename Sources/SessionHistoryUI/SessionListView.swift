@@ -17,11 +17,13 @@ struct SessionListView: View {
                     }
                     .help(tr("顯示或隱藏已封存的對話", "Show or hide archived conversations"))
                     Button {
-                        Task { await model.loadSessionsForSelectedSource(force: true) }
+                        Task { await model.refresh() }
                     } label: {
                         Label(tr("重新整理", "Refresh"), systemImage: "arrow.clockwise")
                     }
-                    .help(tr("重新讀取對話清單", "Reload the conversation list"))
+                    .keyboardShortcut("r")
+                    .disabled(model.isRefreshing)
+                    .help(tr("重新讀取對話清單與目前開啟的對話（⌘R）", "Reload the conversation list and the open conversation (⌘R)"))
                 }
             }
             // Runs when the view appears and again whenever the selected source changes;

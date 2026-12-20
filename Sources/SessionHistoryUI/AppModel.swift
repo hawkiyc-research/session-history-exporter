@@ -50,6 +50,7 @@ final class AppModel {
     var selectedSessionID: SessionSummary.ID?
     var searchText = ""
     var showArchived = true
+    private(set) var isRefreshing = false
 
     private(set) var transcriptState: LoadState<Transcript> = .idle
     var selectedBlockIDs: Set<Int> = []
@@ -124,9 +125,33 @@ final class AppModel {
         }
     }
 
+    /// Reads the list and the open conversation again, for messages added since they were loaded.
+    /// Both stay visible meanwhile and the checked rows are kept.
+    /// - Parameter automatic: true when the app does this by itself (the user came back to its
+    ///   window); a failure then leaves the current list alone instead of replacing it.
+    func refresh(automatic: Bool = false) async {
+        guard let kind = selectedSource, let source = sources[kind], !isRefreshing else { return }
+        guard sessionStates[kind]?.value != nil else {
+            // Nothing on screen yet (or the last attempt failed): a normal load.
+            if !automatic { await loadSessionsForSelectedSource(force: true) }
+            return
+        }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        do {
+            sessionStates[kind] = .loaded(try await source.listSessions())
+        } catch {
+            if !automatic { sessionStates[kind] = .failed(error.localizedDescription) }
+            return
+        }
+        if selectedSource == kind, selectedSessionID != nil, selectedSession == nil {
+            selectedSessionID = nil // deleted in the source app
+        }
+        await reloadOpenTranscript()
+    }
+
     /// Text made while reading (names of untitled sessions, tool titles, warnings, error
     /// messages) is in the language of that moment, so read what is on screen again.
-    /// Lists and the open conversation stay visible meanwhile, and the checked rows are kept.
     func reloadAfterLanguageChange() async {
         for (kind, state) in sessionStates {
             guard let source = sources[kind] else { continue }
@@ -143,28 +168,7 @@ final class AppModel {
             }
         }
         if case .failure = exportResult { exportResult = nil }
-        switch transcriptState {
-        case .loaded(let current):
-            guard let session = selectedSession, let source = sources[session.source] else { return }
-            let selected = selectedBlockIDs
-            let expanded = expandedBlockIDs
-            guard let fresh = try? await source.loadTranscript(for: session),
-                  selectedSessionID == session.id else { return }
-            transcriptState = .loaded(fresh)
-            if fresh.blocks.count == current.blocks.count {
-                selectedBlockIDs = selected
-                expandedBlockIDs = expanded
-            } else {
-                // The conversation changed on disk meanwhile: start over like a new load.
-                selectedBlockIDs = Set(fresh.blocks.map(\.id))
-                expandedBlockIDs = []
-                selectionAnchor = nil
-            }
-        case .failed:
-            await loadSelectedTranscript()
-        case .idle, .loading:
-            break
-        }
+        await reloadOpenTranscript()
     }
 
     // MARK: - Transcript
@@ -191,6 +195,29 @@ final class AppModel {
             // A newer selection replaced this load.
         } catch {
             transcriptState = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Replaces the open conversation with what is on disk now. The old one stays on screen
+    /// until the new one is ready, and rows keep their checked and expanded state.
+    private func reloadOpenTranscript() async {
+        switch transcriptState {
+        case .loaded:
+            guard let session = selectedSession, let source = sources[session.source],
+                  let fresh = try? await source.loadTranscript(for: session),
+                  // The user may have picked another conversation, or changed checkboxes, meanwhile.
+                  selectedSessionID == session.id, let current = transcriptState.value,
+                  current.session.id == session.id
+            else { return }
+            let known = BlockSelection.unchangedPrefix(of: current.blocks, in: fresh.blocks)
+            selectedBlockIDs = BlockSelection.carryOver(selectedBlockIDs, from: current.blocks, to: fresh.blocks)
+            expandedBlockIDs = expandedBlockIDs.filter { $0 < known }
+            if let anchor = selectionAnchor, anchor >= known { selectionAnchor = nil }
+            transcriptState = .loaded(fresh)
+        case .failed:
+            await loadSelectedTranscript()
+        case .idle, .loading:
+            break
         }
     }
 

@@ -82,7 +82,8 @@ scripts/build_app.sh --install
 2. **中欄選對話。**
    - 搜尋框可以依對話名稱或專案資料夾過濾。
    - 工具列的「顯示已封存」切換是否列出已封存的對話。
-   - 「重新整理」會重新讀取清單。
+   - 「重新整理」（快捷鍵 ⌘R）會重新讀取清單和目前開啟的對話，已經勾選的範圍會保留。
+   - 從其他 app 切換回來時，會自動重新讀取一次，所以剛才新增的訊息會直接出現。
 3. **右欄勾選要匯出的問題和回答。**
 4. **在右下角設定輸出。**
    - 「內容選項」：選擇要一併匯出的細節，以及工具輸出的長度上限。
@@ -279,7 +280,8 @@ The labels below are those of the English interface (see [Interface language](#i
 2. **Pick a conversation in the middle column.**
    - The search field filters by conversation name or project folder.
    - The Show Archived toolbar toggle shows or hides archived conversations.
-   - Refresh reloads the list.
+   - Refresh (⌘R) reloads the list and the open conversation. The rows you checked stay checked.
+   - Switching back from another app reloads both automatically, so messages added meanwhile show up.
 3. **Check the questions and answers to export in the right column.**
 4. **Set up the output at the bottom right.**
    - Content: the details to include and the tool output length cap.
