@@ -116,6 +116,48 @@ final class AntigravityFixture {
 }
 
 @Suite struct AntigravitySourceTests {
+    /// Folders without a summaries database, with conversations in the old `.pb` format.
+    @Test func readsTheTextLogOfOldConversations() async throws {
+        let root = try TestDirectory.make(prefix: "antigravity-old").appendingPathComponent("antigravity-ide")
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        let logs = root.appendingPathComponent("brain/logged/.system_generated/logs")
+        for folder in [logs, root.appendingPathComponent("conversations")] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        for name in ["logged.pb", "unreadable.pb"] {
+            try Data([1, 2, 3]).write(to: root.appendingPathComponent("conversations/\(name)"))
+        }
+        let lines = [
+            #"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-03-01T08:00:00Z","content":"<USER_REQUEST>\n舊版問題\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\ntime\n</ADDITIONAL_METADATA>"}"#,
+            #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-03-01T08:00:01Z","thinking":"想一下","content":"看檔案","tool_calls":[{"name":"run_command","args":{"CommandLine":"ls"}},{"name":"view_file","args":{"AbsolutePath":"/tmp/a"}}]}"#,
+            #"{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-03-01T08:00:02Z","content":"a.py"}"#,
+            #"{"step_index":3,"source":"MODEL","type":"GENERIC","status":"ERROR","created_at":"2026-03-01T08:00:03Z","content":"","error":"no such file"}"#,
+            #"{"step_index":4,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-03-01T08:00:04Z","content":"被倒回的問題"}"#,
+            #"{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-03-01T08:00:05Z","content":"被倒回的回答"}"#,
+            #"{"step_index":4,"source":"SYSTEM","type":"CHECKPOINT","status":"DONE","created_at":"2026-03-01T08:00:06Z","content":"摘要"}"#,
+        ]
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: logs.appendingPathComponent("transcript.jsonl"))
+
+        let source = AntigravitySource(roots: [root], parallelism: ParallelismConfig(workerCount: 2))
+        let sessions = try await source.listSessions()
+        #expect(sessions.count == 2)
+        let logged = try #require(sessions.first { $0.sessionID == "logged" })
+        #expect(logged.title == "舊版問題")
+        #expect(logged.detail == "Antigravity IDE · 舊格式")
+
+        let entries = try await source.loadTranscript(for: logged).entries
+        #expect(entries.map(\.category) == [.message, .reasoning, .message, .toolCall, .toolCall, .system])
+        #expect(entries[0].text == "舊版問題")
+        #expect(entries[3].text == "ls" && entries[3].output == "a.py")
+        #expect(entries[4].output == "no such file")
+        #expect(Set(entries.map(\.id)).count == entries.count)
+
+        let unreadable = try #require(sessions.first { $0.sessionID == "unreadable" })
+        let empty = try await source.loadTranscript(for: unreadable)
+        #expect(empty.entries.isEmpty)
+        #expect(empty.warnings.contains { $0.contains(".pb") })
+    }
+
     @Test func protobufRoundTrip() throws {
         var writer = ProtoWriter()
         writer.varint(1, 300)

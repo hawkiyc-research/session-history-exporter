@@ -6,7 +6,9 @@ import Foundation
 ///   ~/.gemini/antigravity/conversation_summaries.db   one row per conversation: title, workspace,
 ///       last modified time, and `parent_conversation_id` for sub-agent conversations
 ///   ~/.gemini/antigravity/conversations/<id>.db       the conversation's steps (protobuf rows)
-/// The Antigravity CLI uses the same layout under ~/.gemini/antigravity-cli.
+/// The Antigravity CLI uses the same layout under ~/.gemini/antigravity-cli, and some versions of
+/// the app use ~/.gemini/antigravity-ide. Older versions stored conversations as <id>.pb, a format
+/// this tool cannot read; `AntigravityTranscriptLog` is used for those when it exists.
 /// Login tokens in ~/.gemini are never read.
 public struct AntigravitySource: SessionSource {
     public let kind: SourceKind = .antigravity
@@ -23,14 +25,14 @@ public struct AntigravitySource: SessionSource {
         self.parallelism = parallelism
     }
 
-    /// `$ANTIGRAVITY_HOME` if set, otherwise ~/.gemini/antigravity and ~/.gemini/antigravity-cli.
+    /// `$ANTIGRAVITY_HOME` if set, otherwise the `antigravity`, `antigravity-ide` and
+    /// `antigravity-cli` folders in ~/.gemini.
     public static func defaultRoots() -> [URL] {
         if let custom = ProcessInfo.processInfo.environment["ANTIGRAVITY_HOME"], !custom.isEmpty {
             return [URL(fileURLWithPath: custom, isDirectory: true)]
         }
         let gemini = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".gemini", isDirectory: true)
-        return [gemini.appendingPathComponent("antigravity", isDirectory: true),
-                gemini.appendingPathComponent("antigravity-cli", isDirectory: true)]
+        return ["antigravity", "antigravity-ide", "antigravity-cli"].map { gemini.appendingPathComponent($0, isDirectory: true) }
     }
 
     public var rootDescription: String { roots.first?.path ?? "" }
@@ -82,30 +84,48 @@ public struct AntigravitySource: SessionSource {
         root.appendingPathComponent("conversations/\(id).db").path
     }
 
+    /// Conversation id → whether it only exists in the old `.pb` format.
+    static func storedConversations(in root: URL) -> [String: Bool]? {
+        let folder = root.appendingPathComponent("conversations", isDirectory: true)
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return nil }
+        var found: [String: Bool] = [:]
+        for name in names where name.hasSuffix(".pb") { found[String(name.dropLast(3))] = true }
+        for name in names where name.hasSuffix(".db") { found[String(name.dropLast(3))] = false }
+        return found
+    }
+
     // MARK: - Listing
 
     public func listSessions() async throws -> [SessionSummary] {
-        let fm = FileManager.default
-        let available = roots.filter { fm.fileExists(atPath: $0.appendingPathComponent("conversation_summaries.db").path) }
-        guard !available.isEmpty else {
-            throw SourceError.notFound(path: rootDescription + "/conversation_summaries.db")
-        }
-
-        var candidates: [(root: URL, row: SummaryRow, children: Int)] = []
-        for root in available {
-            let rows = try Self.summaries(in: root)
+        var candidates: [(root: URL, row: SummaryRow, children: Int, isOldFormat: Bool)] = []
+        var foundFolder = false
+        for root in roots {
+            guard let stored = Self.storedConversations(in: root) else { continue }
+            foundFolder = true
+            let hasSummaries = FileManager.default.fileExists(atPath: root.appendingPathComponent("conversation_summaries.db").path)
+            var rows = hasSummaries ? try Self.summaries(in: root) : []
+            // Conversations the summaries do not mention (older versions had no such database).
+            let known = Set(rows.map(\.id))
+            rows += stored.keys.filter { !known.contains($0) }.sorted().map {
+                SummaryRow(id: $0, title: "", preview: "", lastModified: nil, workspace: nil, parentID: "", agentName: "")
+            }
             let childCounts = Dictionary(grouping: rows.filter { !$0.parentID.isEmpty }, by: \.parentID).mapValues(\.count)
-            for row in rows where row.parentID.isEmpty
-            && fm.fileExists(atPath: Self.conversationPath(row.id, in: root)) {
-                candidates.append((root, row, childCounts[row.id] ?? 0))
+            for row in rows where row.parentID.isEmpty {
+                guard let isOldFormat = stored[row.id] else { continue }
+                candidates.append((root, row, childCounts[row.id] ?? 0, isOldFormat))
             }
         }
+        guard foundFolder else { throw SourceError.notFound(path: rootDescription + "/conversations") }
 
         // The first step gives the start time (and a title when the summary has none).
         // Opening each database is I/O-bound: run in parallel.
-        let firsts = try await concurrentMap(candidates.map { Self.conversationPath($0.row.id, in: $0.root) },
-                                             limit: parallelism.workerCount) { path in
-            Self.firstStepInfo(path: path)
+        let firsts = try await concurrentMap(candidates.map { ($0.root, $0.row.id, $0.isOldFormat) },
+                                             limit: parallelism.workerCount) { root, id, isOldFormat in
+            if !isOldFormat { return Self.firstStepInfo(path: Self.conversationPath(id, in: root)) }
+            let log = AntigravityTranscriptLog.path(of: id, in: root).map(AntigravityTranscriptLog.firstLines)
+            let file = root.appendingPathComponent("conversations/\(id).pb").path
+            let modified = (try? FileManager.default.attributesOfItem(atPath: file)[.modificationDate]) as? Date
+            return (date: log?.date ?? modified, prompt: log?.prompt)
         }
 
         var sessions: [SessionSummary] = []
@@ -114,7 +134,9 @@ public struct AntigravitySource: SessionSource {
             let title = [row.title, row.preview, first.prompt.flatMap { TextHelpers.firstLine($0) } ?? ""]
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .first { !$0.isEmpty } ?? tr("（無標題）", "(Untitled)")
-            var details = [candidate.root.lastPathComponent == "antigravity-cli" ? "Antigravity CLI" : "Antigravity"]
+            let products = ["antigravity-cli": "Antigravity CLI", "antigravity-ide": "Antigravity IDE"]
+            var details = [products[candidate.root.lastPathComponent] ?? "Antigravity"]
+            if candidate.isOldFormat { details.append(tr("舊格式", "Old format")) }
             if candidate.children > 0 { details.append(tr("子代理 \(candidate.children) 個", "Sub-agents: \(candidate.children)")) }
             sessions.append(SessionSummary(
                 source: .antigravity,
@@ -173,9 +195,17 @@ public struct AntigravitySource: SessionSource {
         let workerCount: Int
     }
 
-    static func loadConversation(_ id: String, parentID: String?, depth: Int, context: LoadContext) async throws -> AntigravityParsedConversation {
+    /// The steps of one conversation, without those of its sub-agents.
+    static func loadSteps(_ id: String, parentID: String?, context: LoadContext) async throws -> AntigravityParsedConversation {
         let path = conversationPath(id, in: context.root)
-        guard FileManager.default.fileExists(atPath: path) else {
+        if !FileManager.default.fileExists(atPath: path) {
+            if let log = AntigravityTranscriptLog.path(of: id, in: context.root) {
+                return try AntigravityTranscriptLog.parse(log, conversationID: id, parentID: parentID)
+            }
+            if storedConversations(in: context.root)?[id] != nil {
+                return AntigravityParsedConversation(entries: [], subagentSlots: [],
+                                                     warnings: [tr("這段對話以舊版 Antigravity 的 .pb 格式儲存，這個工具無法讀取，本機也沒有可替代的純文字紀錄。", "This conversation is stored in the .pb format of older Antigravity versions, which this tool cannot read, and there is no plain-text log of it on this Mac.")])
+            }
             return AntigravityParsedConversation(entries: [], subagentSlots: [],
                                                  warnings: [tr("子代理對話 \(id) 的內容檔不在本機，只列出名稱。", "The content file of sub-agent conversation \(id) is not on this Mac; only its name is listed.")])
         }
@@ -204,7 +234,11 @@ public struct AntigravitySource: SessionSource {
             }
             for step in decoded.joined() { parser.consume(step) }
         }
-        var parsed = parser.result
+        return parser.result
+    }
+
+    static func loadConversation(_ id: String, parentID: String?, depth: Int, context: LoadContext) async throws -> AntigravityParsedConversation {
+        var parsed = try await loadSteps(id, parentID: parentID, context: context)
         guard depth < maxSubagentDepth else { return parsed }
 
         // Sub-agents named by invoke_subagent results, then any other children of this

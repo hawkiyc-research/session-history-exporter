@@ -50,6 +50,8 @@ struct AntigravityStepParser {
     private var entries: [TranscriptEntry] = []
     private var slots: [AntigravityParsedConversation.Slot] = []
     private var toolEntries: [String: Int] = [:]
+    /// Calls of a transcript log that have no result yet. The log has no call ids; results follow in order.
+    private var openLogCalls: [String] = []
     private var unsupported: [Int: Int] = [:]
     private var undecodable = 0
 
@@ -97,21 +99,59 @@ struct AntigravityStepParser {
         }
     }
 
+    /// A line of the plain-text log (see `AntigravityTranscriptLog`).
+    mutating func consume(logLine line: [String: Any]?, position: Int) {
+        guard let line, let type = line["type"] as? String else { undecodable += 1; return }
+        let id = "\(conversationID):\((line["step_index"] as? NSNumber)?.intValue ?? position)"
+        let date = (line["created_at"] as? String).flatMap(TextHelpers.parseISODate)
+        let content = line["content"] as? String ?? ""
+        switch type {
+        case "USER_INPUT":
+            let text = AntigravityTranscriptLog.request(in: content)
+            if !text.isEmpty { entries.append(TranscriptEntry(id: id, timestamp: date, role: .user, category: .message, text: text)) }
+        case "PLANNER_RESPONSE":
+            addResponse(thinking: line["thinking"] as? String, text: content, id: id, date: date)
+            openLogCalls = []
+            for (offset, call) in (line["tool_calls"] as? [[String: Any]] ?? []).enumerated() {
+                let callID = "\(id)#tool\(offset)"
+                addTool(name: call["name"] as? String ?? tr("工具", "Tool"), arguments: JSONValue.pretty(call["args"]),
+                        callID: callID, id: callID, date: date)
+                openLogCalls.append(callID)
+            }
+        case "CHECKPOINT":
+            addSystem(id, date, title: tr("對話壓縮摘要", "Conversation compaction summary"), text: content)
+        case "ERROR_MESSAGE":
+            addSystem(id, date, title: tr("錯誤", "Error"), text: line["error"] as? String ?? content)
+        default:
+            guard line["source"] as? String == "MODEL", !openLogCalls.isEmpty else {
+                if !content.isEmpty { addSystem(id, date, title: tr("系統訊息", "System message"), text: content) }
+                return
+            }
+            let status = ["ERROR": 7, "CANCELED": 6, "CANCELLED": 6][line["status"] as? String ?? ""] ?? 3
+            let output = [content, line["error"] as? String ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+            applyResult(output, status: status, callID: openLogCalls.removeFirst())
+        }
+    }
+
     // MARK: - Step kinds
 
     private mutating func consumeResponse(_ response: ProtoMessage?, id: String, date: Date?) {
         guard let response else { return }
-        if let thinking = response.string(3), !thinking.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            entries.append(TranscriptEntry(id: id + "#thinking", timestamp: date, role: .assistant, category: .reasoning,
-                                           text: thinking, textStyle: .plain))
-        }
-        if let text = response.string(1), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            entries.append(TranscriptEntry(id: id, timestamp: date, role: .assistant, category: .message, text: text))
-        }
+        addResponse(thinking: response.string(3), text: response.string(1), id: id, date: date)
         for (offset, call) in response.messages(7).enumerated() {
             let callID = call.string(1) ?? "\(id)#tool\(offset)"
             addTool(name: call.string(2) ?? tr("工具", "Tool"), arguments: call.string(3) ?? "", callID: callID,
                     id: "\(id)#tool\(offset)", date: date)
+        }
+    }
+
+    private mutating func addResponse(thinking: String?, text: String?, id: String, date: Date?) {
+        if let thinking, !thinking.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            entries.append(TranscriptEntry(id: id + "#thinking", timestamp: date, role: .assistant, category: .reasoning,
+                                           text: thinking, textStyle: .plain))
+        }
+        if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            entries.append(TranscriptEntry(id: id, timestamp: date, role: .assistant, category: .message, text: text))
         }
     }
 
@@ -122,9 +162,11 @@ struct AntigravityStepParser {
             // The call was not in a model response we read (or had no id): show it from the result.
             addTool(name: call?.string(2) ?? tr("工具", "Tool"), arguments: call?.string(3) ?? "", callID: callID, id: id, date: date)
         }
-        guard let index = toolEntries[callID] else { return }
-        let output = message.string(at: [140, 2, 1]) ?? ""
+        applyResult(message.string(at: [140, 2, 1]) ?? "", status: status, callID: callID)
+    }
 
+    private mutating func applyResult(_ output: String, status: Int, callID: String) {
+        guard let index = toolEntries[callID] else { return }
         switch status {
         case 7: entries[index].attributes.append(EntryAttribute(tr("狀態", "Status"), tr("錯誤", "Error")))
         case 6: entries[index].attributes.append(EntryAttribute(tr("狀態", "Status"), tr("已取消", "Canceled")))
