@@ -10,17 +10,23 @@ import SessionHistoryCore
 @MainActor
 public enum AppIconManager {
     static let defaultsKey = "appIconStyle"
+    /// `AppIconStyle.artworkRevision` of the icon last written to the bundle.
+    static let revisionKey = "appIconRevision"
 
     public static var current: AppIconStyle {
         UserDefaults.standard.string(forKey: defaultsKey).flatMap(AppIconStyle.init(rawValue:)) ?? .bundled
     }
 
     /// Call once at launch: the Dock shows the saved choice, and the bundle's icon is set
-    /// again if it no longer matches (a rebuild or reinstall replaces the bundle).
+    /// again if it no longer matches (a rebuild or reinstall replaces the bundle, an update
+    /// can bring new drawings).
     public static func applySavedIcon() {
         let style = current
         showInDock(style)
-        guard let bundle = appBundle, (style != .bundled) != hasCustomIcon(bundle) else { return }
+        guard let bundle = appBundle else { return }
+        let isCustom = style != .bundled
+        let isOutdated = isCustom && UserDefaults.standard.integer(forKey: revisionKey) != AppIconStyle.artworkRevision
+        guard isOutdated || isCustom != hasCustomIcon(bundle) else { return }
         Task { _ = await writeBundleIcon(style, bundle: bundle) }
     }
 
@@ -48,12 +54,14 @@ public enum AppIconManager {
 
     /// Writing the icon into the bundle takes about a second, so it runs off the main thread.
     private static func writeBundleIcon(_ style: AppIconStyle, bundle: URL) async -> Bool {
-        await Task.detached(priority: .userInitiated) {
+        let written = await Task.detached(priority: .userInitiated) {
             let image: NSImage? = (style == .bundled) ? nil : style.bitmap(pixels: 1024).map {
                 NSImage(cgImage: $0, size: NSSize(width: 512, height: 512))
             }
             return NSWorkspace.shared.setIcon(image, forFile: bundle.path, options: [])
         }.value
+        if written { UserDefaults.standard.set(AppIconStyle.artworkRevision, forKey: revisionKey) }
+        return written
     }
 
     /// Whether Finder shows a custom icon on the bundle: the "has custom icon" bit

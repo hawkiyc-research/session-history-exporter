@@ -15,6 +15,10 @@ public enum AppIconStyle: String, CaseIterable, Identifiable, Sendable {
     /// The icon in the app bundle (packaging/AppIcon.icns).
     public static let bundled: AppIconStyle = .graphite
 
+    /// Raise this when the drawings change, so an icon chosen earlier is applied again
+    /// in its new look after an update.
+    public static let artworkRevision = 2
+
     public var id: String { rawValue }
 
     /// The icon as an image that redraws at whatever resolution it is shown.
@@ -76,12 +80,14 @@ enum AppIconArtwork {
         }
     }
 
+    /// The grays are mid-tones on purpose: a near-black plate looks smaller than the other
+    /// icons in the Dock although it has the same size.
     private static func background(of style: AppIconStyle) -> CGColor {
         switch style {
-        case .graphite: color(0x2B3038)
+        case .graphite: color(0x6B727E)
         case .document: color(0x2563EB)
         case .timeline: color(0xF2F3F5)
-        case .layers: color(0x121417)
+        case .layers: color(0x7C7F84)
         }
     }
 
@@ -161,16 +167,17 @@ enum AppIconArtwork {
         stroke(context, plate, color: color(0xD9DBE0), width: 3)
     }
 
-    /// D: two stacked speech bubbles with a teal download arrow.
+    /// D: a black and a white speech bubble, stacked, with a teal download arrow.
     private static func drawLayers(_ context: CGContext) {
         let back = CGPath(roundedRect: CGRect(x: 42, y: 46, width: 90, height: 62),
                           cornerWidth: 16, cornerHeight: 16, transform: nil)
-        stroke(context, back, color: color(0xFFFFFF, alpha: 0.35), width: 7)
+        fill(context, back, color: color(0x121417))
+        stroke(context, back, color: color(0xC9CCD3), width: 7)
 
         let front = bubblePath(left: 68, top: 78, right: 158, bottom: 142, radius: 16,
                                tail: [CGPoint(x: 138, y: 142), CGPoint(x: 138, y: 158), CGPoint(x: 118, y: 142)])
         // A ring in the background colour separates the front bubble from the back one.
-        stroke(context, front, color: color(0x121417), width: 10)
+        stroke(context, front, color: background(of: .layers), width: 10)
         fill(context, front, color: color(0xFFFFFF))
 
         let arrow = CGMutablePath()
@@ -214,10 +221,10 @@ enum AppIconArtwork {
         context.fillPath()
     }
 
-    private static func color(_ hex: Int, alpha: CGFloat = 1) -> CGColor {
+    private static func color(_ hex: Int) -> CGColor {
         CGColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
                 green: CGFloat((hex >> 8) & 0xFF) / 255,
                 blue: CGFloat(hex & 0xFF) / 255,
-                alpha: alpha)
+                alpha: 1)
     }
 }
