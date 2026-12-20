@@ -9,11 +9,13 @@ import Foundation
 ///   ~/Library/Application Support/Claude/claude-code-sessions/<account>/<org>/local_<id>.json
 ///       desktop session records: sidebar title, archive flag, and the chain of CLI sessions
 ///       (`priorCliSessionIds` + `cliSessionId`) the desktop conversation is made of.
+/// Some Claude Code versions used ~/.config/claude instead of ~/.claude; both are read.
+/// Where older versions stored sub-agents is described at `subagentIndex`.
 ///
 /// How the chain of files becomes one conversation is described in `ClaudeConversationAssembler`.
 public struct ClaudeCodeSource: SessionSource {
     public let kind: SourceKind = .claudeCode
-    public let configRoot: URL
+    public let configRoots: [URL]
     public let desktopSessionsRoot: URL?
     public let parallelism: ParallelismConfig
 
@@ -24,23 +26,25 @@ public struct ClaudeCodeSource: SessionSource {
     static let probeBytes = 512 << 10
 
     public init(
-        configRoot: URL = ClaudeCodeSource.defaultConfigRoot(),
+        configRoots: [URL] = ClaudeCodeSource.defaultConfigRoots(),
         desktopSessionsRoot: URL? = ClaudeCodeSource.defaultDesktopSessionsRoot(),
         parallelism: ParallelismConfig = .current(),
         decodeBatchSize: Int = 4096
     ) {
-        self.configRoot = configRoot
+        self.configRoots = configRoots
         self.desktopSessionsRoot = desktopSessionsRoot
         self.parallelism = parallelism
         self.decodeBatchSize = max(1, decodeBatchSize)
     }
 
-    /// `$CLAUDE_CONFIG_DIR` if set, otherwise `~/.claude`.
-    public static func defaultConfigRoot() -> URL {
+    /// `$CLAUDE_CONFIG_DIR` if set, otherwise `~/.claude` and `~/.config/claude`.
+    public static func defaultConfigRoots() -> [URL] {
         if let custom = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"], !custom.isEmpty {
-            return URL(fileURLWithPath: custom, isDirectory: true)
+            return [URL(fileURLWithPath: custom, isDirectory: true)]
         }
-        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude", isDirectory: true)
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return [home.appendingPathComponent(".claude", isDirectory: true),
+                home.appendingPathComponent(".config/claude", isDirectory: true)]
     }
 
     public static func defaultDesktopSessionsRoot() -> URL? {
@@ -48,8 +52,8 @@ public struct ClaudeCodeSource: SessionSource {
             .appendingPathComponent("Claude/claude-code-sessions", isDirectory: true)
     }
 
-    var projectsRoot: URL { configRoot.appendingPathComponent("projects", isDirectory: true) }
-    public var rootDescription: String { projectsRoot.path }
+    var projectsRoots: [URL] { configRoots.map { $0.appendingPathComponent("projects", isDirectory: true) } }
+    public var rootDescription: String { projectsRoots.first?.path ?? "" }
 
     // MARK: - Listing
 
@@ -100,13 +104,13 @@ public struct ClaudeCodeSource: SessionSource {
     /// Session id → transcript path for every `<project>/<id>.jsonl`.
     func transcriptFiles() throws -> [String: String] {
         let fm = FileManager.default
-        guard let projects = try? fm.contentsOfDirectory(at: projectsRoot, includingPropertiesForKeys: nil) else {
-            throw SourceError.notFound(path: projectsRoot.path)
-        }
+        let folders = projectsRoots.compactMap { try? fm.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }
+        guard !folders.isEmpty else { throw SourceError.notFound(path: rootDescription) }
         var files: [String: String] = [:]
-        for project in projects {
+        for project in folders.joined() {
             guard let names = try? fm.contentsOfDirectory(atPath: project.path) else { continue }
-            for name in names where name.hasSuffix(".jsonl") {
+            // "agent-<id>.jsonl" here is a sub-agent of an older version, not a conversation.
+            for name in names where name.hasSuffix(".jsonl") && !name.hasPrefix("agent-") {
                 let id = String(name.dropLast(".jsonl".count))
                 let path = project.appendingPathComponent(name).path
                 // The same id in two project folders: keep the larger file.
@@ -180,7 +184,7 @@ public struct ClaudeCodeSource: SessionSource {
             if cwd == nil { cwd = line["cwd"] as? String }
             if created == nil { created = (line["timestamp"] as? String).flatMap(TextHelpers.parseISODate) }
             if firstPrompt == nil, line["type"] as? String == "user", line["isMeta"] as? Bool != true {
-                var parser = ClaudeCodeLineParser(subagents: [:])
+                var parser = ClaudeCodeLineParser()
                 parser.consume(line)
                 if let entry = parser.result.entries.first(where: \.isUserMessage) {
                     firstPrompt = entry.preview ?? entry.text
@@ -237,7 +241,7 @@ public struct ClaudeCodeSource: SessionSource {
     public func loadTranscript(for session: SessionSummary) async throws -> Transcript {
         guard case .claudeCode(let paths, let forkPoints) = session.locator else { throw SourceError.wrongLocator }
         let existing = paths.filter { FileManager.default.fileExists(atPath: $0) }
-        guard !existing.isEmpty else { throw SourceError.notFound(path: paths.first ?? projectsRoot.path) }
+        guard !existing.isEmpty else { throw SourceError.notFound(path: paths.first ?? rootDescription) }
         let workers = parallelism.workerCount
 
         // Pass 1 (parallel per file): record every line's links and position, without keeping content.
@@ -249,7 +253,7 @@ public struct ClaudeCodeSource: SessionSource {
         // Pass 2: read only the lines on the visible conversation, in bounded batches.
         // Decoding JSON is CPU-bound and runs in parallel; the parser is stateful and consumes
         // the decoded lines in order. At most one batch of raw and decoded lines is in memory.
-        let subagents = Self.subagentFiles(for: existing)
+        let subagents = Self.subagentIndex(for: indexes)
         var parser = ClaudeCodeLineParser(subagents: subagents)
         var unreadable = 0
         let order = assembly.order
@@ -277,8 +281,18 @@ public struct ClaudeCodeSource: SessionSource {
                 parser.consume(object)
             }
         }
-        var parsed = try await Self.fillSubagents(parser.result, depth: 0, workers: workers)
+        // Sub-agents stored inside the main transcript have no sub-agents of their own.
+        var nested = subagents
+        nested.byPrompt = [:]
+        var parsed = try await Self.fillSubagents(parser.result, depth: 0, index: nested, workers: workers)
 
+        if parser.unlinkedInlineSubagents > 0 {
+            parsed.warnings.append(tr("有 \(parser.unlinkedInlineSubagents) 段子代理對話找不到啟動它的步驟，未匯出。", "\(parser.unlinkedInlineSubagents) sub-agent conversation(s) were not exported because the step that started them was not found."))
+        }
+        let workflowAgents = existing.reduce(0) { $0 + Self.workflowAgentCount(forTranscript: $1) }
+        if workflowAgents > 0 {
+            parsed.warnings.append(tr("有 \(workflowAgents) 個由 Workflow 工具啟動的代理，其對話內容未匯出。", "The conversations of \(workflowAgents) agent(s) started by the Workflow tool were not exported."))
+        }
         if unreadable > 0 {
             parsed.warnings.append(tr("有 \(unreadable) 行紀錄無法解析，已略過（檔案可能正在寫入）。", "Skipped \(unreadable) line(s) that could not be parsed (the file may still be being written)."))
         }
@@ -291,36 +305,57 @@ public struct ClaudeCodeSource: SessionSource {
         return Transcript(session: session, entries: parsed.entries, warnings: parsed.warnings)
     }
 
-    /// Sub-agent files of every transcript in the chain, keyed by the tool_use id that started them.
-    static func subagentFiles(for transcripts: [String]) -> [String: ClaudeSubagentFile] {
-        var result: [String: ClaudeSubagentFile] = [:]
+    /// The sub-agents of every transcript in the chain. Where they are stored depends on the
+    /// Claude Code version that ran them:
+    ///   <session>/subagents/agent-<id>.jsonl + .meta.json   the meta file names the tool call
+    ///   <session>/subagents/agent-<id>.jsonl                the tool result names the agent id
+    ///   <project>/agent-<id>.jsonl                          same, next to the session's transcript
+    ///   lines with `isSidechain` in the transcript itself   only the task text connects the two
+    static func subagentIndex(for transcripts: [ClaudeLineIndex]) -> ClaudeSubagentIndex {
+        let fm = FileManager.default
+        var index = ClaudeSubagentIndex()
+        var sidechainIDs: Set<String> = []
         for transcript in transcripts {
-            let folder = String(transcript.dropLast(".jsonl".count)) + "/subagents"
-            guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { continue }
-            for name in names where name.hasSuffix(".meta.json") {
-                let metaPath = folder + "/" + name
-                let jsonl = folder + "/" + String(name.dropLast(".meta.json".count)) + ".jsonl"
-                guard FileManager.default.fileExists(atPath: jsonl),
-                      let data = FileManager.default.contents(atPath: metaPath),
-                      let meta = JSONValue.object(data),
-                      let toolUseID = meta["toolUseId"] as? String else { continue }
-                result[toolUseID] = ClaudeSubagentFile(
-                    path: jsonl,
-                    agentType: meta["agentType"] as? String,
-                    description: meta["description"] as? String
-                )
+            let project = (transcript.path as NSString).deletingLastPathComponent
+            for folder in [project, String(transcript.path.dropLast(".jsonl".count)) + "/subagents"] {
+                for name in (try? fm.contentsOfDirectory(atPath: folder)) ?? []
+                where name.hasPrefix("agent-") && name.hasSuffix(".jsonl") {
+                    let base = String(name.dropLast(".jsonl".count))
+                    var file = ClaudeSubagentFile(path: folder + "/" + name)
+                    if let data = fm.contents(atPath: "\(folder)/\(base).meta.json"), let meta = JSONValue.object(data) {
+                        file.agentType = meta["agentType"] as? String
+                        file.description = meta["description"] as? String
+                        if let toolUseID = meta["toolUseId"] as? String { index.byToolUseID[toolUseID] = file }
+                    }
+                    index.byAgentID[String(base.dropFirst("agent-".count))] = file
+                }
+            }
+            // Later files of a chain repeat lines of the earlier ones.
+            for sidechain in transcript.sidechains where sidechainIDs.insert(sidechain.id).inserted {
+                index.byPrompt[sidechain.prompt, default: []].append(
+                    ClaudeSubagentFile(path: transcript.path, lines: sidechain.ranges))
             }
         }
-        return result
+        return index
+    }
+
+    /// Agents of the Workflow tool: `<session>/subagents/workflows/<run>/agent-<id>.jsonl`.
+    static func workflowAgentCount(forTranscript path: String) -> Int {
+        let folder = String(path.dropLast(".jsonl".count)) + "/subagents/workflows"
+        guard let names = FileManager.default.enumerator(atPath: folder) else { return 0 }
+        return names.reduce(0) { count, item in
+            let name = ((item as? String ?? "") as NSString).lastPathComponent
+            return count + (name.hasPrefix("agent-") && name.hasSuffix(".jsonl") ? 1 : 0)
+        }
     }
 
     /// Loads the children of every sub-agent entry (in parallel at the top level only).
-    static func fillSubagents(_ transcript: ClaudeParsedTranscript, depth: Int, workers: Int) async throws -> ClaudeParsedTranscript {
+    static func fillSubagents(_ transcript: ClaudeParsedTranscript, depth: Int, index: ClaudeSubagentIndex, workers: Int) async throws -> ClaudeParsedTranscript {
         var transcript = transcript
         guard depth < maxSubagentDepth, !transcript.subagentSlots.isEmpty else { return transcript }
         let slots = transcript.subagentSlots
         let children = try await concurrentMap(slots, limit: depth == 0 ? workers : 1) { slot in
-            try await loadSubagent(slot.file, depth: depth + 1, workers: workers)
+            try await loadSubagent(slot.file, depth: depth + 1, index: index, workers: workers)
         }
         for (slot, child) in zip(slots, children) {
             transcript.entries[slot.entryIndex].attachSubagentConversation(child.entries)
@@ -329,25 +364,24 @@ public struct ClaudeCodeSource: SessionSource {
         return transcript
     }
 
-    /// A sub-agent transcript is linear (no rewinds), so it is read top to bottom.
-    static func loadSubagent(_ file: ClaudeSubagentFile, depth: Int, workers: Int) async throws -> ClaudeParsedTranscript {
-        let siblings = subagentFiles(forFolder: (file.path as NSString).deletingLastPathComponent)
-        var parser = ClaudeCodeLineParser(subagents: siblings)
+    /// A sub-agent transcript is linear (no rewinds), so it is read top to bottom. The index of the
+    /// conversation also holds nested sub-agents: their files are next to those of their parents.
+    static func loadSubagent(_ file: ClaudeSubagentFile, depth: Int, index: ClaudeSubagentIndex, workers: Int) async throws -> ClaudeParsedTranscript {
+        var parser = ClaudeCodeLineParser(subagents: index)
         var seen: Set<String> = []
-        try JSONLines.forEachLine(at: file.path) { data, _ in
+        func consume(_ data: Data) {
             guard let line = JSONValue.object(data) else { return }
             if let uuid = line["uuid"] as? String {
                 guard seen.insert(uuid).inserted else { return }
             }
             parser.consume(line)
         }
-        return try await fillSubagents(parser.result, depth: depth, workers: workers)
-    }
-
-    /// Nested sub-agents live in the same `subagents` folder as their parent.
-    static func subagentFiles(forFolder folder: String) -> [String: ClaudeSubagentFile] {
-        let parent = (folder as NSString).deletingLastPathComponent + ".jsonl"
-        return subagentFiles(for: [parent])
+        if let lines = file.lines {
+            for range in lines { try JSONLines.readLines(at: file.path, ranges: [range]).forEach(consume) }
+        } else {
+            try JSONLines.forEachLine(at: file.path) { data, _ in consume(data) }
+        }
+        return try await fillSubagents(parser.result, depth: depth, index: index, workers: workers)
     }
 
     // MARK: - Helpers

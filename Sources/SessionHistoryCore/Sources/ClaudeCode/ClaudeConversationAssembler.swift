@@ -14,26 +14,50 @@ struct ClaudeLineIndex: Sendable {
     var sessionID: String { ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
     /// Lines with a `uuid` (the conversation tree), in file order. Sub-agent sidechains are excluded.
     let records: [Record]
+    /// Sub-agent conversations that older Claude Code versions wrote into the main transcript.
+    let sidechains: [Sidechain]
+
+    struct Sidechain: Sendable {
+        /// uuid of the first line.
+        let id: String
+        /// Text of the first line: the task given to the sub-agent.
+        let prompt: String
+        var ranges: [LineRange]
+    }
 
     init(path: String) throws {
         self.path = path
         var records: [Record] = []
+        var sidechains: [Sidechain] = []
+        var sidechainOfLine: [String: Int] = [:]
         try JSONLines.forEachLine(at: path) { data, range in
-            let record: Record? = autoreleasepool {
-                guard let line = JSONValue.object(data),
-                      let uuid = line["uuid"] as? String,
-                      line["isSidechain"] as? Bool != true else { return nil }
-                let type = line["type"] as? String
-                return Record(uuid: uuid, isMessage: type == "user" || type == "assistant", range: range)
+            autoreleasepool {
+                guard let line = JSONValue.object(data), let uuid = line["uuid"] as? String else { return }
+                guard line["isSidechain"] as? Bool == true else {
+                    let type = line["type"] as? String
+                    records.append(Record(uuid: uuid, isMessage: type == "user" || type == "assistant", range: range))
+                    return
+                }
+                // Sub-agents that ran at the same time are interleaved: follow the parent links.
+                if let parent = line["parentUuid"] as? String, let index = sidechainOfLine[parent] {
+                    sidechains[index].ranges.append(range)
+                    sidechainOfLine[uuid] = index
+                } else {
+                    let content = (line["message"] as? [String: Any])?["content"]
+                    let prompt = ClaudeCodeLineParser.plainText(content).trimmingCharacters(in: .whitespacesAndNewlines)
+                    sidechainOfLine[uuid] = sidechains.count
+                    sidechains.append(Sidechain(id: uuid, prompt: prompt, ranges: [range]))
+                }
             }
-            if let record { records.append(record) }
         }
         self.records = records
+        self.sidechains = sidechains
     }
 
     init(path: String, records: [Record]) {
         self.path = path
         self.records = records
+        sidechains = []
     }
 }
 

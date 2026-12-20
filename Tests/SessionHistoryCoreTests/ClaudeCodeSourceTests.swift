@@ -82,7 +82,7 @@ final class ClaudeFixture {
 
     var source: ClaudeCodeSource {
         // A tiny batch size makes loading cross several batches and file boundaries.
-        ClaudeCodeSource(configRoot: configRoot, desktopSessionsRoot: desktopRoot,
+        ClaudeCodeSource(configRoots: [configRoot, root.appendingPathComponent("second-config")], desktopSessionsRoot: desktopRoot,
                          parallelism: ParallelismConfig(workerCount: 4), decodeBatchSize: 3)
     }
 
@@ -184,7 +184,7 @@ final class ClaudeFixture {
         #expect(ClaudeCodeLineParser.pastedPreview(typed) == "請看這段")
         #expect(ClaudeCodeLineParser.pastedPreview("沒有貼上") == nil)
 
-        var parser = ClaudeCodeLineParser(subagents: [:])
+        var parser = ClaudeCodeLineParser()
         parser.consume(["type": "user", "uuid": "p", "origin": ["kind": "human"], "message": ["content": onlyPasted]])
         let entry = parser.result.entries[0]
         #expect(entry.preview == "［貼上］第一行")
@@ -196,10 +196,57 @@ final class ClaudeFixture {
         #expect(!entry.text.contains("pasted_content"))
     }
 
+    /// Sub-agents as older Claude Code versions stored them, in the second config folder.
+    @Test func readsOlderSubagentLayouts() async throws {
+        let root = try TestDirectory.make(prefix: "claude-old")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appendingPathComponent("config2/projects/-tmp-old")
+        try FileManager.default.createDirectory(at: project.appendingPathComponent("old/subagents"), withIntermediateDirectories: true)
+        func write(_ lines: [String], _ name: String) throws {
+            try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: project.appendingPathComponent(name))
+        }
+        func call(_ id: String, _ prompt: String) -> String {
+            #"{"type":"assistant","uuid":"call-\#(id)","message":{"content":[{"type":"tool_use","id":"\#(id)","name":"Task","input":{"description":"\#(id)","prompt":"\#(prompt)"}}]}}"#
+        }
+        func result(_ id: String, agentID: String? = nil) -> String {
+            let extra = agentID.map { #","toolUseResult":{"agentId":"\#($0)"}"# } ?? ""
+            return #"{"type":"user","uuid":"result-\#(id)","message":{"content":[{"type":"tool_result","tool_use_id":"\#(id)","content":"result \#(id)"}]}\#(extra)}"#
+        }
+        try write([
+            #"{"type":"user","uuid":"u","timestamp":"2025-07-01T08:00:00Z","cwd":"/tmp/old","message":{"content":"舊版問題"}}"#,
+            call("inline1", "task one"), call("inline2", "task two"),
+            // Two sub-agents running at the same time, written into the main transcript.
+            #"{"type":"user","uuid":"s1","parentUuid":null,"isSidechain":true,"message":{"content":"task one"}}"#,
+            #"{"type":"user","uuid":"s2","parentUuid":null,"isSidechain":true,"message":{"content":"task two"}}"#,
+            #"{"type":"assistant","uuid":"s1b","parentUuid":"s1","isSidechain":true,"message":{"content":[{"type":"text","text":"answer one"}]}}"#,
+            #"{"type":"assistant","uuid":"s2b","parentUuid":"s2","isSidechain":true,"message":{"content":[{"type":"text","text":"answer two"}]}}"#,
+            #"{"type":"user","uuid":"s3","parentUuid":null,"isSidechain":true,"message":{"content":"unknown task"}}"#,
+            result("inline1"), result("inline2"),
+            call("nometa", "task three"), result("nometa", agentID: "aaa"),
+            call("beside", "task four"), result("beside", agentID: "bbb"),
+            call("gone", "task five"), result("gone", agentID: "ccc"),
+        ], "old.jsonl")
+        try write([#"{"type":"assistant","uuid":"m1","isSidechain":true,"message":{"content":[{"type":"text","text":"answer three"}]}}"#], "old/subagents/agent-aaa.jsonl")
+        try write([#"{"type":"assistant","uuid":"m2","isSidechain":true,"timestamp":"2025-07-01T08:00:00Z","message":{"content":[{"type":"text","text":"answer four"}]}}"#], "agent-bbb.jsonl")
+
+        let source = ClaudeCodeSource(configRoots: [root.appendingPathComponent("missing"), root.appendingPathComponent("config2")],
+                                      desktopSessionsRoot: nil, parallelism: ParallelismConfig(workerCount: 2))
+        let sessions = try await source.listSessions()
+        #expect(sessions.map(\.title) == ["舊版問題"])
+        let transcript = try await source.loadTranscript(for: sessions[0])
+        #expect(transcript.entries.dropFirst().map { $0.children.map(\.text) } == [
+            ["task one", "answer one"], ["task two", "answer two"], ["answer three"], ["answer four"], [],
+        ])
+        // Only the result is left of a sub-agent whose file is gone.
+        #expect(transcript.entries.last?.output == "result gone")
+        #expect(transcript.entries[1].output == nil)
+        #expect(transcript.warnings.count == 1 && transcript.warnings[0].contains("1 段子代理對話"))
+    }
+
     @Test func missingProjectsFolderIsReported() async throws {
         let root = try TestDirectory.make(prefix: "claude-empty")
         defer { try? FileManager.default.removeItem(at: root) }
-        let source = ClaudeCodeSource(configRoot: root, desktopSessionsRoot: nil)
+        let source = ClaudeCodeSource(configRoots: [root], desktopSessionsRoot: nil)
         await #expect(throws: SourceError.self) { try await source.listSessions() }
     }
 }

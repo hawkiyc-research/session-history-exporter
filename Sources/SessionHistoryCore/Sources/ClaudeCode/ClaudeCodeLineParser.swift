@@ -1,11 +1,23 @@
 import Foundation
 
-/// A sub-agent transcript file next to a Claude Code session
-/// (`<session>/subagents/agent-<id>.jsonl` with its `.meta.json`).
+/// Where the conversation of one Claude Code sub-agent is stored.
 struct ClaudeSubagentFile: Sendable {
     let path: String
-    let agentType: String?
-    let description: String?
+    var agentType: String?
+    var description: String?
+    /// Lines of `path` that belong to the sub-agent; nil when the whole file does.
+    var lines: [LineRange]?
+}
+
+/// The sub-agents of a conversation, by what can identify the tool call that started them.
+/// See `ClaudeCodeSource.subagentIndex` for the file layouts.
+struct ClaudeSubagentIndex: Sendable {
+    /// `toolUseId` of the `.meta.json` file.
+    var byToolUseID: [String: ClaudeSubagentFile] = [:]
+    /// Agent id in the file name; the tool result repeats it.
+    var byAgentID: [String: ClaudeSubagentFile] = [:]
+    /// Task text, for sub-agents stored inside the main transcript. Equal tasks in the order they started.
+    var byPrompt: [String: [ClaudeSubagentFile]] = [:]
 }
 
 /// Result of parsing one transcript (main session or sub-agent).
@@ -30,7 +42,7 @@ struct ClaudeParsedTranscript: Sendable {
 ///   attachment  only `queued_command`: a prompt sent while Claude was busy is stored here,
 ///               not as a user line
 struct ClaudeCodeLineParser {
-    let subagents: [String: ClaudeSubagentFile]
+    private var subagents: ClaudeSubagentIndex
 
     private var entries: [TranscriptEntry] = []
     private var slots: [ClaudeParsedTranscript.Slot] = []
@@ -38,9 +50,12 @@ struct ClaudeCodeLineParser {
     /// tool_use id → index of the entry that receives the tool result.
     private var toolEntries: [String: Int] = [:]
 
-    init(subagents: [String: ClaudeSubagentFile]) {
+    init(subagents: ClaudeSubagentIndex = ClaudeSubagentIndex()) {
         self.subagents = subagents
     }
+
+    /// Sub-agents stored inside the main transcript whose tool call was not found.
+    var unlinkedInlineSubagents: Int { subagents.byPrompt.values.reduce(0) { $0 + $1.count } }
 
     var result: ClaudeParsedTranscript {
         ClaudeParsedTranscript(entries: entries, subagentSlots: slots, warnings: warnings)
@@ -192,8 +207,15 @@ struct ClaudeCodeLineParser {
         if block["is_error"] as? Bool == true {
             entries[index].attributes.append(EntryAttribute(tr("狀態", "Status"), tr("錯誤", "Error")))
         }
-        // A sub-agent's result repeats its last message, which is already in its children.
-        guard entries[index].category != .subagent else { return }
+        if entries[index].category == .subagent {
+            // A sub-agent's result repeats its last message, which is already in its children.
+            if slots.contains(where: { $0.entryIndex == index }) { return }
+            // Without a `.meta.json` file only the result tells which sub-agent the call started.
+            if let agentID = structured?["agentId"] as? String, let file = subagents.byAgentID[agentID] {
+                slots.append(ClaudeParsedTranscript.Slot(entryIndex: index, file: file))
+                return
+            }
+        }
         if !output.isEmpty { entries[index].output = output }
     }
 
@@ -275,7 +297,11 @@ struct ClaudeCodeLineParser {
             entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .toolCall, title: tr("讀取網頁", "Fetch web page"),
                                     text: text, textStyle: .plain)
         case "Agent", "Task":
-            let file = subagents[toolID]
+            var file = subagents.byToolUseID[toolID]
+            if file == nil, let prompt = string("prompt")?.trimmingCharacters(in: .whitespacesAndNewlines),
+               let inline = subagents.byPrompt[prompt], !inline.isEmpty {
+                file = subagents.byPrompt[prompt]?.removeFirst()
+            }
             var attributes: [EntryAttribute] = []
             if let type = string("subagent_type") ?? file?.agentType { attributes.append(EntryAttribute(tr("代理類型", "Agent type"), type)) }
             entry = TranscriptEntry(id: id, timestamp: date, role: .tool, category: .subagent,
