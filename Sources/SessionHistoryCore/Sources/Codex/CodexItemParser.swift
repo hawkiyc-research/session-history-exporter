@@ -6,6 +6,8 @@ struct CodexParsedThread: Sendable {
     /// Sub-agent entries whose `children` still have to be loaded from another thread.
     var subagentSlots: [SubagentSlot]
     var warnings: [String]
+    /// The thread was forked from another one, whose part is not included.
+    var continuesAnotherThread = false
 
     struct SubagentSlot: Sendable {
         let entryIndex: Int

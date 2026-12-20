@@ -6,22 +6,32 @@ import Foundation
 ///   ~/.codex/state_<n>.sqlite           table `threads`: id, name (sidebar title), cwd, timestamps,
 ///                                       archived flag; sub-agent threads carry their parent id in `source`.
 ///   ~/.codex/thread_history_<n>.sqlite  table `thread_items`: one JSON item per row, ordered by
-///                                       `rollout_ordinal` within a thread.
+///                                       `rollout_ordinal` within a history (see `CodexRolloutNames`).
+///   ~/.codex/session_index.jsonl        conversation names of app versions without `threads.name`
 /// The numeric suffixes are schema versions, so the highest one present is used.
+///
+/// Older Codex versions kept conversations only in files under ~/.codex/sessions. Current versions
+/// convert those into the databases, without the commands that were run. Those files are not read.
 public struct CodexSource: SessionSource {
     public let kind: SourceKind = .codex
     public let root: URL
+    /// Folder of the databases; the same as `root` unless Codex was told otherwise.
+    public let databaseRoot: URL
     public let parallelism: ParallelismConfig
 
     /// Sub-agents can spawn sub-agents; deeper levels are listed but not expanded.
     static let maxSubagentDepth = 4
     static var missingSubagentNote: String {
-        tr("本機沒有保存這個子代理的對話內容（Codex 未保留或已清除）。",
-           "This sub-agent's conversation is not stored on this Mac (Codex did not keep it or has cleared it).")
+        tr("Codex 的資料庫裡沒有這個子代理的對話內容。",
+           "The Codex database does not contain this sub-agent's conversation.")
     }
+    /// Codex numbers the records of a conversation from its start. A first turn beyond this number
+    /// means that the conversation continues another one. (Ordinary ones start below 10.)
+    static let maxFirstTurnOrdinal: Int64 = 16
 
-    public init(root: URL = CodexSource.defaultRoot(), parallelism: ParallelismConfig = .current()) {
+    public init(root: URL = CodexSource.defaultRoot(), databaseRoot: URL? = nil, parallelism: ParallelismConfig = .current()) {
         self.root = root
+        self.databaseRoot = databaseRoot ?? Self.customDatabaseRoot() ?? root
         self.parallelism = parallelism
     }
 
@@ -31,6 +41,12 @@ public struct CodexSource: SessionSource {
             return URL(fileURLWithPath: custom, isDirectory: true)
         }
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex", isDirectory: true)
+    }
+
+    /// `$CODEX_SQLITE_HOME`, with which Codex keeps its databases in another folder.
+    static func customDatabaseRoot() -> URL? {
+        guard let custom = ProcessInfo.processInfo.environment["CODEX_SQLITE_HOME"], !custom.isEmpty else { return nil }
+        return URL(fileURLWithPath: custom, isDirectory: true)
     }
 
     public var rootDescription: String { root.path }
@@ -69,10 +85,12 @@ public struct CodexSource: SessionSource {
               \(columns.contains("attached_thread_parent_id") ? "AND attached_thread_parent_id IS NULL" : "")
             ORDER BY recency DESC
             """
+        let indexedNames = Self.indexedNames(in: root)
         var sessions: [SessionSummary] = []
         try db.query(sql) { row in
             guard let id = row.string(0) else { return }
-            let name = row.string(1)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            var name = row.string(1)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if name.isEmpty { name = indexedNames[id] ?? "" }
             let title = name.isEmpty ? Self.firstLine(row.string(2) ?? "", limit: 80) : name
             var details: [String] = []
             if let model = row.string(7), !model.isEmpty { details.append(model) }
@@ -94,22 +112,41 @@ public struct CodexSource: SessionSource {
         return sessions
     }
 
+    /// Thread id → name from `session_index.jsonl`. Codex appends a line per rename; the last one counts.
+    static func indexedNames(in root: URL) -> [String: String] {
+        let path = root.appendingPathComponent("session_index.jsonl").path
+        guard FileManager.default.fileExists(atPath: path) else { return [:] }
+        var names: [String: String] = [:]
+        try? JSONLines.forEachLine(at: path) { data, _ in
+            guard let line = JSONValue.object(data), let id = line["id"] as? String,
+                  let name = line["thread_name"] as? String else { return }
+            names[id] = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return names
+    }
+
     // MARK: - Loading
 
     public func loadTranscript(for session: SessionSummary) async throws -> Transcript {
         guard case .codex(let threadID) = session.locator else { throw SourceError.wrongLocator }
 
         let history = try DatabaseSnapshot(of: try database(prefix: "thread_history_"))
-        let historyColumns = try history.open().columnNames(of: "thread_items")
+        let historyDB = try history.open()
+        let historyColumns = try historyDB.columnNames(of: "thread_items")
         let required: Set<String> = ["thread_id", "item_id", "item_type", "item_json", "rollout_ordinal", "created_at_ms"]
         guard required.isSubset(of: historyColumns) else {
             let missing = required.subtracting(historyColumns).sorted().joined(separator: ", ")
             throw SourceError.unsupportedSchema(detail: tr("thread_items 資料表缺少欄位：\(missing)", "the thread_items table is missing columns: \(missing)"))
         }
 
+        let turnColumns = try historyDB.tableNames().contains("thread_turns") ? historyDB.columnNames(of: "thread_turns") : []
+        let directory = try loadThreadDirectory()
         let context = LoadContext(
             historyPath: history.path,
-            agents: try loadAgentDirectory(),
+            agents: directory.agents,
+            rollouts: CodexRolloutNames(root: root, currentPaths: directory.rolloutPaths),
+            hasTurns: historyColumns.contains("turn_id")
+                && Set(["thread_id", "turn_id", "rollout_ordinal", "rollout_end_ordinal"]).isSubset(of: turnColumns),
             workerCount: parallelism.workerCount
         )
         let parsed = try await Self.loadThread(threadID, depth: 0, context: context)
@@ -118,7 +155,10 @@ public struct CodexSource: SessionSource {
 
         var warnings = parsed.warnings
         if parsed.entries.isEmpty {
-            warnings.insert(tr("這段對話在本機沒有任何內容紀錄（可能已封存，或內容已被 Codex 清除）。", "This conversation has no content stored on this Mac (it may be archived, or Codex has cleared its content)."), at: 0)
+            warnings.insert(tr("Codex 的資料庫裡沒有這段對話的內容。", "The Codex database does not contain this conversation's content."), at: 0)
+        }
+        if parsed.continuesAnotherThread {
+            warnings.insert(tr("這段對話是從另一段對話分支出來的，這裡只有分支之後的內容；分支之前的內容請從原本的對話匯出。", "This conversation was forked from another one and contains only what came after the fork; export the original conversation for the earlier part."), at: 0)
         }
         return Transcript(session: session, entries: parsed.entries, warnings: warnings)
     }
@@ -126,6 +166,9 @@ public struct CodexSource: SessionSource {
     struct LoadContext: Sendable {
         let historyPath: String
         let agents: [String: CodexAgentInfo]
+        let rollouts: CodexRolloutNames
+        /// Whether `thread_turns` can tell where each turn starts and ends.
+        let hasTurns: Bool
         let workerCount: Int
     }
 
@@ -143,7 +186,7 @@ public struct CodexSource: SessionSource {
         var missing = 0
         for (slot, child) in zip(slots, children) {
             if child.entries.isEmpty {
-                // Codex does not keep every sub-agent thread; say so instead of exporting an empty section.
+                // Not every sub-agent thread is in the database; say so instead of exporting an empty section.
                 parsed.entries[slot.entryIndex].text = Self.missingSubagentNote
                 missing += 1
             } else {
@@ -152,7 +195,7 @@ public struct CodexSource: SessionSource {
             parsed.warnings.append(contentsOf: child.warnings)
         }
         if missing > 0 {
-            parsed.warnings.append(tr("有 \(missing) 個子代理在本機沒有保存對話內容，匯出時只會列出名稱與路徑。", "\(missing) sub-agent(s) have no conversation stored on this Mac; the export lists only their names and paths."))
+            parsed.warnings.append(tr("有 \(missing) 個子代理的對話內容不在 Codex 的資料庫裡，匯出時只會列出名稱與路徑。", "The conversations of \(missing) sub-agent(s) are not in the Codex database; the export lists only their names and paths."))
         }
         return parsed
     }
@@ -161,43 +204,115 @@ public struct CodexSource: SessionSource {
         // Each reader opens its own connection; SQLite connections are not shared across tasks.
         let db = try SQLiteDatabase(path: context.historyPath, readOnly: false)
         var parser = CodexItemParser(agents: context.agents)
-        try db.query(
-            "SELECT item_id, created_at_ms, item_type, item_json FROM thread_items WHERE thread_id = ? ORDER BY rollout_ordinal",
-            [.text(threadID)]
-        ) { row in
-            parser.consume(
-                itemID: row.string(0) ?? UUID().uuidString,
-                createdAtMs: row.int64(1),
-                type: row.string(2) ?? "",
-                json: row.string(3) ?? ""
-            )
+        let segments = try segments(of: threadID, in: db, context: context)
+        for segment in segments.reversed() {
+            try db.query(segment.sql, segment.parameters) { row in
+                // Ids such as "item-1" start again in every rollout.
+                let itemID = row.string(0) ?? UUID().uuidString
+                parser.consume(
+                    itemID: segment.rollout == threadID ? itemID : "\(segment.rollout):\(itemID)",
+                    createdAtMs: row.int64(1),
+                    type: row.string(2) ?? "",
+                    json: row.string(3) ?? ""
+                )
+            }
         }
-        return parser.result
+        var result = parser.result
+        result.continuesAnotherThread = (segments.last?.start ?? 0) > maxFirstTurnOrdinal
+        return result
     }
 
-    /// Nicknames / paths of sub-agent threads, used to label sub-agent sections.
-    private func loadAgentDirectory() throws -> [String: CodexAgentInfo] {
+    /// The query for the visible part of one rollout, and the number of the first record from it on.
+    struct Segment {
+        let rollout: String
+        let sql: String
+        let parameters: [SQLiteValue]
+        let start: Int64?
+    }
+
+    /// The rollouts of a thread, newest first. Each one continues an earlier one from some record
+    /// on, and what the earlier one holds from there was abandoned by the user.
+    ///
+    /// The database does not store where that point is. It lies a few records before the first
+    /// turn of the later rollout, and it is where the first abandoned turn starts. So of the
+    /// earlier rollout, turns that end before the later one starts are kept, as are turns that
+    /// started well before it (the turn still running when it was interrupted).
+    /// Checked against the rollout files of 11 such threads (2026-12): every item matched.
+    static func segments(of threadID: String, in db: SQLiteDatabase, context: LoadContext) throws -> [Segment] {
+        let base = "SELECT i.item_id, i.created_at_ms, i.item_type, i.item_json FROM thread_items i"
+        var segments: [Segment] = []
+        var limit: Int64?
+        for rollout in context.rollouts.rollouts(of: threadID).reversed() {
+            let start = try firstOrdinal(of: rollout, in: db, context: context)
+            let oldest = [limit, start].compactMap { $0 }.min()
+            if let limit {
+                let turns = context.hasTurns
+                segments.append(Segment(
+                    rollout: rollout,
+                    sql: """
+                        \(base)
+                        \(turns ? "LEFT JOIN thread_turns t ON t.thread_id = i.thread_id AND t.turn_id = i.turn_id" : "")
+                        WHERE i.thread_id = ?1 AND i.rollout_ordinal < ?2
+                        \(turns ? "AND (t.rollout_ordinal IS NULL OR t.rollout_end_ordinal < ?2 OR t.rollout_ordinal < ?2 - \(maxFirstTurnOrdinal))" : "")
+                        ORDER BY i.rollout_ordinal
+                        """,
+                    parameters: [.text(rollout), .integer(limit)],
+                    start: oldest
+                ))
+            } else {
+                segments.append(Segment(
+                    rollout: rollout,
+                    sql: "\(base) WHERE i.thread_id = ?1 ORDER BY i.rollout_ordinal",
+                    parameters: [.text(rollout)],
+                    start: oldest
+                ))
+            }
+            limit = oldest
+        }
+        return segments
+    }
+
+    /// Number of the record with which the first turn of a rollout starts; nil if it has none.
+    static func firstOrdinal(of rollout: String, in db: SQLiteDatabase, context: LoadContext) throws -> Int64? {
+        var ordinal: Int64?
+        for table in context.hasTurns ? ["thread_turns", "thread_items"] : ["thread_items"] where ordinal == nil {
+            try db.query("SELECT MIN(rollout_ordinal) FROM \(table) WHERE thread_id = ?", [.text(rollout)]) { row in
+                ordinal = row.int64(0)
+            }
+        }
+        return ordinal
+    }
+
+    /// Nicknames / paths of sub-agent threads (to label sub-agent sections), and the history in
+    /// use of every thread.
+    private func loadThreadDirectory() throws -> (agents: [String: CodexAgentInfo], rolloutPaths: [String: String]) {
         let db = try DatabaseSnapshot(of: try database(prefix: "state_")).open()
         let columns = try db.columnNames(of: "threads")
         func optional(_ name: String) -> String { columns.contains(name) ? name : "NULL" }
         var agents: [String: CodexAgentInfo] = [:]
+        var rolloutPaths: [String: String] = [:]
         try db.query("""
-            SELECT id, \(optional("agent_nickname")), \(optional("agent_role")), \(optional("agent_path"))
-            FROM threads WHERE source LIKE '{"subagent"%'
+            SELECT id, \(optional("agent_nickname")), \(optional("agent_role")), \(optional("agent_path")),
+                   source LIKE '{"subagent"%', \(optional("rollout_path"))
+            FROM threads
             """) { row in
             guard let id = row.string(0) else { return }
-            agents[id] = CodexAgentInfo(nickname: row.string(1), role: row.string(2), path: row.string(3))
+            if row.int64(4) == 1 {
+                agents[id] = CodexAgentInfo(nickname: row.string(1), role: row.string(2), path: row.string(3))
+            }
+            rolloutPaths[id] = row.string(5)
         }
-        return agents
+        return (agents, rolloutPaths)
     }
 
     // MARK: - Helpers
 
     private func database(prefix: String) throws -> URL {
-        guard let url = Self.latestDatabase(in: root, prefix: prefix) else {
-            throw SourceError.notFound(path: root.appendingPathComponent("\(prefix)*.sqlite").path)
-        }
-        return url
+        if let url = Self.latestDatabase(in: databaseRoot, prefix: prefix) { return url }
+        let path = databaseRoot.appendingPathComponent("\(prefix)*.sqlite").path
+        // Conversations without databases: written by a Codex version that did not have them yet.
+        let hasSessions = FileManager.default.fileExists(atPath: root.appendingPathComponent("sessions").path)
+        throw hasSessions ? SourceError.needsAppUpdate(app: "ChatGPT / Codex", path: path) : SourceError.notFound(path: path)
     }
 
     /// Returns "<prefix><n>.sqlite" with the highest n.

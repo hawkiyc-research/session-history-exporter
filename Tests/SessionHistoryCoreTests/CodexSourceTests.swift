@@ -123,6 +123,120 @@ final class CodexFixture {
     }
 }
 
+/// A thread whose user went back to an earlier message (two histories), and a thread forked from it.
+final class CodexRewindFixture {
+    static let thread = "019e0000-0000-7000-8000-000000000001"
+    static let rewound = "019e0000-0000-7000-8000-000000000002"
+    static let fork = "019e0000-0000-7000-8000-000000000003"
+    let root: URL
+
+    deinit { try? FileManager.default.removeItem(at: root) }
+
+    init() throws {
+        root = try TestDirectory.make(prefix: "codex-rewind")
+        let day = root.appendingPathComponent("sessions/2026/12/01", isDirectory: true)
+        try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+        // Codex may have compressed a file since it stored the path; only the names matter.
+        let names = ["rollout-2026-12-01T10-00-00-\(Self.thread).jsonl.zst",
+                     "rollout-2026-12-01T11-00-00-\(Self.thread)_\(Self.rewound).jsonl",
+                     "rollout-2026-12-01T12-00-00-\(Self.fork).jsonl"]
+        for name in names { try Data().write(to: day.appendingPathComponent(name)) }
+
+        let state = try SQLiteDatabase(path: root.appendingPathComponent("state_5.sqlite").path, readOnly: false, create: true)
+        try state.execute("""
+            CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT, title TEXT, cwd TEXT, created_at INTEGER,
+                updated_at INTEGER, archived INTEGER, source TEXT)
+            """)
+        for (id, file, updated) in [(Self.thread, names[1], Int64(200)), (Self.fork, names[2], 100)] {
+            try state.execute("INSERT INTO threads VALUES (?,?,?,?,?,?,?,?)", [
+                .text(id), .text(day.appendingPathComponent(file).path), .text("prompt"), .text("/tmp"),
+                .integer(1_800_000_000), .integer(1_800_000_000 + updated), .integer(0), .text("vscode")])
+        }
+        try Data("""
+            {"id":"\(Self.thread)","thread_name":"舊名稱","updated_at":"2026-12-01T10:00:00Z"}
+            {"id":"\(Self.thread)","thread_name":"新名稱","updated_at":"2026-12-01T11:00:00Z"}
+
+            """.utf8).write(to: root.appendingPathComponent("session_index.jsonl"))
+
+        let history = try SQLiteDatabase(path: root.appendingPathComponent("thread_history_1.sqlite").path, readOnly: false, create: true)
+        try history.execute("""
+            CREATE TABLE thread_items (thread_id TEXT, turn_id TEXT, item_id TEXT, rollout_ordinal INTEGER,
+                created_at_ms INTEGER, item_json TEXT, item_type TEXT)
+            """)
+        try history.execute("""
+            CREATE TABLE thread_turns (thread_id TEXT, turn_id TEXT, rollout_ordinal INTEGER, rollout_end_ordinal INTEGER)
+            """)
+        // The user went back to before turn b, which starts at 40; the new history starts at 42.
+        let turns: [(String, String, Int64, Int64?)] = [
+            (Self.thread, "a", 5, 39), (Self.thread, "b", 40, 60),
+            (Self.rewound, "c", 42, nil), (Self.fork, "d", 70, 80),
+        ]
+        for (thread, turn, start, end) in turns {
+            try history.execute("INSERT INTO thread_turns VALUES (?,?,?,NULLIF(?,0))",
+                                [.text(thread), .text(turn), .integer(start), .integer(end ?? 0)])
+        }
+        let items: [(String, String, String, Int64, String, String)] = [
+            (Self.thread, "a", "item-1", 8, "userMessage", "first question"),
+            (Self.thread, "a", "item-2", 30, "agentMessage", "first answer"),
+            (Self.thread, "b", "item-3", 41, "userMessage", "abandoned question"),
+            (Self.thread, "b", "item-4", 55, "agentMessage", "abandoned answer"),
+            (Self.rewound, "c", "item-1", 45, "userMessage", "new question"),
+            (Self.rewound, "c", "item-2", 50, "agentMessage", "new answer"),
+            (Self.fork, "d", "item-1", 75, "userMessage", "question after the fork"),
+        ]
+        for (thread, turn, id, ordinal, type, text) in items {
+            let json = type == "userMessage" ? #"{"content":[{"type":"text","text":"\#(text)"}]}"# : #"{"text":"\#(text)"}"#
+            try history.execute("INSERT INTO thread_items VALUES (?,?,?,?,?,?,?)", [
+                .text(thread), .text(turn), .text(id), .integer(ordinal), .integer(1_800_000_000_000 + ordinal), .text(json), .text(type)])
+        }
+    }
+
+    var source: CodexSource { CodexSource(root: root, parallelism: ParallelismConfig(workerCount: 2)) }
+}
+
+@Suite struct CodexHistoryTests {
+    @Test func joinsTheHistoriesOfARewoundThread() async throws {
+        let fixture = try CodexRewindFixture()
+        let session = try #require(try await fixture.source.listSessions().first)
+        let transcript = try await fixture.source.loadTranscript(for: session)
+        #expect(transcript.entries.map(\.text) == ["first question", "first answer", "new question", "new answer"])
+        #expect(Set(transcript.entries.map(\.id)).count == 4)
+        #expect(transcript.warnings.isEmpty)
+    }
+
+    @Test func saysWhenAThreadWasForked() async throws {
+        let fixture = try CodexRewindFixture()
+        let session = try #require(try await fixture.source.listSessions().last)
+        let transcript = try await fixture.source.loadTranscript(for: session)
+        #expect(transcript.entries.map(\.text) == ["question after the fork"])
+        #expect(transcript.warnings.count == 1)
+        #expect(transcript.warnings[0].contains("分支"))
+    }
+
+    @Test func usesTheIndexFileWhenTheDatabaseHasNoNames() async throws {
+        let fixture = try CodexRewindFixture()
+        #expect(try await fixture.source.listSessions().map(\.title) == ["新名稱", "prompt"])
+    }
+
+    @Test func asksForAnUpdateWhenOnlyTheOldFilesExist() async throws {
+        let root = try TestDirectory.make(prefix: "codex-old")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("sessions"), withIntermediateDirectories: true)
+        do {
+            _ = try await CodexSource(root: root).listSessions()
+            Issue.record("expected an error")
+        } catch SourceError.needsAppUpdate {}
+    }
+
+    @Test func parsesRolloutFileNames() {
+        let thread = CodexRewindFixture.thread, rollout = CodexRewindFixture.rewound
+        #expect(CodexRolloutNames.parse("rollout-2026-12-01T10-00-00-\(thread).jsonl.zst")! == (thread, thread))
+        #expect(CodexRolloutNames.parse("rollout-2026-12-01T10-00-00-\(thread)_\(rollout).jsonl")! == (thread, rollout))
+        #expect(CodexRolloutNames.parse("notes.jsonl") == nil)
+        #expect(CodexRolloutNames.parse("rollout-short.jsonl") == nil)
+    }
+}
+
 @Suite struct ParallelismTests {
     @Test func defaultReservesSixCores() {
         #expect(ParallelismConfig.current(environment: [:], activeCores: 18).workerCount == 12)

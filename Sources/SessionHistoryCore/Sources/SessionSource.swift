@@ -13,6 +13,8 @@ public protocol SessionSource: Sendable {
 
 public enum SourceError: Error, LocalizedError {
     case notFound(path: String)
+    /// The app was used here, but its version does not write the files this tool reads.
+    case needsAppUpdate(app: String, path: String)
     case unsupportedSchema(detail: String)
     case readFailed(detail: String)
     case wrongLocator
@@ -21,6 +23,8 @@ public enum SourceError: Error, LocalizedError {
         switch self {
         case .notFound(let path):
             tr("找不到資料：\(path)。這個工具可能沒有安裝，或從未在這台電腦上使用過。", "No data found at \(path). The tool may not be installed, or has never been used on this Mac.")
+        case .needsAppUpdate(let app, let path):
+            tr("找不到 \(path)。這台電腦上的 \(app) 可能是還沒有使用這種資料庫的舊版本；請更新並開啟一次，再按重新整理。", "\(path) was not found. The \(app) version on this Mac may be too old to use this database; update and open it once, then refresh.")
         case .unsupportedSchema(let detail):
             tr("資料格式與目前支援的版本不同（\(detail)）。可能是該 app 更新後改了格式，為避免輸出錯誤內容，已停止讀取。", "The data format differs from the supported version (\(detail)). The app may have changed its format in an update; reading stopped to avoid exporting wrong content.")
         case .readFailed(let detail):
