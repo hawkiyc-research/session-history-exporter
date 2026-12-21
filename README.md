@@ -268,7 +268,7 @@ open Package.swift
   4. 正式版發布後，`.github/workflows` 裡的流程會通知 [homebrew-tap](https://github.com/hawkiyc-research/homebrew-tap) 核對並更新版本。倉庫變數 `TAP_APP_CLIENT_ID` 沒有設定時，會略過通知。
 - **發布用的簽章憑證：**
   - 所有發布版本都必須用同一張自簽憑證，使用者更新後才不用重新允許。`scripts/package_release.sh` 找不到這張憑證時會停止，不會改用其他簽章。
-  - 私鑰加密存放在 `~/Library/Application Support/Release Signing Keys/session-history-exporter.p12`，密碼在登入鑰匙圈。Git 裡只有公開指紋 `packaging/ReleaseSigner.sha256`。
+  - 私鑰加密存放在 `~/.release-signing/SessionHistoryExporter.p12`（唯讀並鎖定，避免誤刪），密碼在登入鑰匙圈。Git 裡只有公開指紋 `packaging/ReleaseSigner.sha256`。
   - 請備份私鑰檔和密碼。遺失後無法重建，換新憑證會讓所有使用者再允許一次。
   - 自行 fork 並發布時，請先刪除 `packaging/ReleaseSigner.sha256`，再執行一次 `scripts/release_signing.py init` 建立自己的憑證。
 
@@ -541,7 +541,7 @@ open Package.swift
   4. Once a stable release is published, the workflows in `.github/workflows` ask [homebrew-tap](https://github.com/hawkiyc-research/homebrew-tap) to verify it and update its version. Without the repository variable `TAP_APP_CLIENT_ID`, this notice is skipped.
 - **The release signing certificate:**
   - Every release has to be signed with the same self-signed certificate; otherwise users have to allow the app again after updating. `scripts/package_release.sh` stops when the certificate is missing and never falls back to another signature.
-  - The private key is stored encrypted in `~/Library/Application Support/Release Signing Keys/session-history-exporter.p12`, and its password is in the login keychain. Git only holds the public fingerprint, `packaging/ReleaseSigner.sha256`.
+  - The private key is stored encrypted in `~/.release-signing/SessionHistoryExporter.p12` (read-only and locked against accidental deletion), and its password is in the login keychain. Git only holds the public fingerprint, `packaging/ReleaseSigner.sha256`.
   - Back up the key file and its password. A lost key cannot be recreated, and a new certificate makes every user allow the app once more.
   - To publish releases of a fork, delete `packaging/ReleaseSigner.sha256`, then run `scripts/release_signing.py init` once to create your own certificate.
 

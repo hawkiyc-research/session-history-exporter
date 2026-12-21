@@ -23,6 +23,7 @@ from pathlib import Path
 import plistlib
 import re
 import secrets
+import stat
 import subprocess
 import sys
 import tempfile
@@ -30,10 +31,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE_ID = "local.sessionhistory.exporter"
 FINGERPRINT_FILE = ROOT / "packaging/ReleaseSigner.sha256"
-# Not named after the app, so that tools which remove an app's leftovers do not match it.
-KEY_FOLDER = Path.home() / "Library/Application Support/Release Signing Keys"
-KEY_FILE = KEY_FOLDER / "session-history-exporter.p12"
-KEY_NOTE = KEY_FOLDER / "DO NOT DELETE.txt"
+# One folder for the signing keys of all projects, away from the folders that belong to the
+# apps, so that removing an app's leftovers does not remove its key.
+KEY_FOLDER = Path.home() / ".release-signing"
+KEY_FILE = KEY_FOLDER / "SessionHistoryExporter.p12"
 SIGNER_SOURCE = ROOT / "scripts/release_signer.m"
 SIGNER = ROOT / ".build/release-signer/release_signer"
 OPENSSL = "/usr/bin/openssl"
@@ -87,10 +88,11 @@ def create_identity(name, days):
     return hashlib.sha256(certificate).hexdigest(), password, pkcs12
 
 
-def write_new(path, content):
-    """Create a file that only this user can read. Never replace an existing one."""
-    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+def write_key(path, content):
+    """Create a read-only, locked file. Never replace an existing one."""
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400), "wb") as file:
         file.write(content)
+    os.chflags(path, stat.UF_IMMUTABLE)  # "Locked" in Finder: cannot be deleted by accident
 
 
 def initialize():
@@ -102,14 +104,7 @@ def initialize():
     fingerprint, password, pkcs12 = create_identity("Session History Exporter Release Signing", VALID_DAYS)
     # Password first: if saving it fails, no unusable key file is left behind.
     run(SIGNER, "store", fingerprint, data=password + pkcs12)
-    write_new(KEY_FILE, pkcs12)
-    if not KEY_NOTE.exists():
-        write_new(KEY_NOTE, (
-            "這個資料夾存放發布 app 用的簽章私鑰，請勿刪除。\n"
-            "遺失後無法重建，所有使用者更新時都要重新允許一次。\n\n"
-            "This folder holds the private keys that sign app releases. Do not delete it.\n"
-            "A lost key cannot be recreated, and every user would have to allow the app again.\n"
-        ).encode())
+    write_key(KEY_FILE, pkcs12)
     FINGERPRINT_FILE.write_text(fingerprint + "\n")
     print(f"==> Private key: {KEY_FILE}")
     print("==> Its password: login keychain, “Session History Exporter release signing”")
