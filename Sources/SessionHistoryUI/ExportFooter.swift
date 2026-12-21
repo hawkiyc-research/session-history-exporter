@@ -80,6 +80,13 @@ private struct ContentOptionsMenu: View {
 
     private static let limits: [Int?] = [nil, 2_000, 10_000, 50_000]
 
+    /// "2,000" would read as "two" in German or Spanish, so the separator follows the
+    /// interface language.
+    private static func name(of limit: Int) -> String {
+        let number = limit.formatted(.number.locale(AppLanguage.current.locale))
+        return tr("每項 \(number) 字元", "\(number) characters each")
+    }
+
     var body: some View {
         @Bindable var model = model
         Menu {
@@ -91,7 +98,7 @@ private struct ContentOptionsMenu: View {
             Section(tr("工具輸出長度上限", "Tool Output Limit")) {
                 Picker(tr("工具輸出長度上限", "Tool Output Limit"), selection: $model.options.maxOutputCharacters) {
                     ForEach(Self.limits, id: \.self) { limit in
-                        Text(limit.map { tr("每項 \($0.formatted()) 字元", "\($0.formatted()) characters each") } ?? tr("不限制", "No limit")).tag(limit)
+                        Text(limit.map(Self.name) ?? tr("不限制", "No limit")).tag(limit)
                     }
                 }
                 .pickerStyle(.inline)

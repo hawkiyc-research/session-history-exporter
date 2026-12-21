@@ -7,6 +7,10 @@ public enum LanguagePreference: String, CaseIterable, Identifiable, Sendable {
     case system
     case traditionalChinese
     case english
+    case spanish
+    case german
+    case french
+    case japanese
 
     public var id: String { rawValue }
 
@@ -16,6 +20,10 @@ public enum LanguagePreference: String, CaseIterable, Identifiable, Sendable {
         case .system: nil
         case .traditionalChinese: .traditionalChinese
         case .english: .english
+        case .spanish: .spanish
+        case .german: .german
+        case .french: .french
+        case .japanese: .japanese
         }
     }
 }

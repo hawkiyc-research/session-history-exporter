@@ -31,8 +31,7 @@ struct BlockRow: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    // "Question 1234" needs more room than "問題 1234".
-                    .frame(width: AppLanguage.current == .english ? 82 : 58, alignment: .leading)
+                    .frame(width: Self.titleWidth, alignment: .leading)
 
                 Text(block.preview.isEmpty ? tr("（無文字）", "(No text)") : block.preview)
                     .lineLimit(1)
@@ -60,6 +59,16 @@ struct BlockRow: View {
         .padding(.vertical, 2)
     }
 
+    /// Room for a four-digit number: "Respuesta 1234" is longer than "Question 1234" or
+    /// "問題 1234".
+    private static var titleWidth: CGFloat {
+        switch AppLanguage.current {
+        case .traditionalChinese, .japanese: 58
+        case .spanish: 90
+        case .english, .german, .french: 82
+        }
+    }
+
     private var title: String {
         block.turn > 0 ? "\(block.kind.displayName) \(block.turn)" : block.kind.displayName
     }
@@ -70,25 +79,54 @@ private struct CategoryBadges: View {
     let entries: [TranscriptEntry]
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Self.badges(for: entries), id: \.label) { badge in
-                Text("\(badge.label) \(badge.count)")
-                    .font(.caption2.monospacedDigit())
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(.quaternary, in: Capsule())
-                    .foregroundStyle(.secondary)
+        // Uses the first version that fits: names where there is room, else symbols, so that
+        // long words never wrap inside a badge.
+        ViewThatFits(in: .horizontal) {
+            row { Text("\($0.label) \($0.count)") }
+            row { badge in
+                HStack(spacing: 3) {
+                    Image(systemName: badge.symbol)
+                    Text("\(badge.count)")
+                }
             }
         }
     }
 
-    private static func badges(for entries: [TranscriptEntry]) -> [(label: String, count: Int)] {
-        let labels: [(ContentCategory, String)] = [
-            (.reasoning, tr("推理", "Reasoning")), (.toolCall, tr("工具", "Tools")), (.fileChange, tr("檔案", "Files")), (.subagent, tr("子代理", "Sub-agents")),
+    private func row(@ViewBuilder content: @escaping (Badge) -> some View) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Badge.all(in: entries), id: \.label) { badge in
+                content(badge)
+                    .font(.caption2.monospacedDigit())
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(.quaternary, in: Capsule())
+                    .foregroundStyle(.secondary)
+                    .help("\(badge.label) \(badge.count)")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(badge.label) \(badge.count)")
+            }
+        }
+    }
+}
+
+/// One counter: how many entries of a content category a block has.
+private struct Badge {
+    let label: String
+    let symbol: String
+    let count: Int
+
+    static func all(in entries: [TranscriptEntry]) -> [Badge] {
+        let kinds: [(ContentCategory, String, String)] = [
+            (.reasoning, tr("推理", "Reasoning"), "brain"),
+            (.toolCall, tr("工具", "Tools"), "wrench.and.screwdriver"),
+            (.fileChange, tr("檔案", "Files"), "doc.text"),
+            (.subagent, tr("子代理", "Sub-agents"), "person.2"),
         ]
-        return labels.compactMap { category, label in
-            let count = entries.filter { $0.category == category }.count
-            return count > 0 ? (label, count) : nil
+        return kinds.compactMap { category, label, symbol in
+            let count = entries.count { $0.category == category }
+            return count > 0 ? Badge(label: label, symbol: symbol, count: count) : nil
         }
     }
 }

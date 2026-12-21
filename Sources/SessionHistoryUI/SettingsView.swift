@@ -71,13 +71,9 @@ public struct SettingsView: View {
 extension SettingsView {
     /// Option names: languages in their own language, so anyone can find theirs.
     private func name(of preference: LanguagePreference) -> String {
-        switch preference {
-        case .system:
-            tr("跟隨系統（\(languageSettings.systemLanguage.nativeName)）",
-               "System (\(languageSettings.systemLanguage.nativeName))")
-        case .traditionalChinese: AppLanguage.traditionalChinese.nativeName
-        case .english: AppLanguage.english.nativeName
-        }
+        preference.fixedLanguage?.nativeName
+            ?? tr("跟隨系統（\(languageSettings.systemLanguage.nativeName)）",
+                  "System (\(languageSettings.systemLanguage.nativeName))")
     }
 }
 
@@ -95,6 +91,7 @@ private struct IconChoice: View {
                     .frame(width: 84, height: 84)
                 Text(style.displayName)
                     .font(.callout)
+                    .multilineTextAlignment(.center)
                 Text(style == .bundled ? tr("預設", "Default") : " ")
                     .font(.caption2)
                     .foregroundStyle(.secondary)

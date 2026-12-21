@@ -4,8 +4,12 @@ import os
 
 /// Languages the app's own text is written in.
 public enum AppLanguage: String, CaseIterable, Sendable, Identifiable {
-    case english = "en"
+    case english = "en" // first: used when no preferred language matches
     case traditionalChinese = "zh-Hant"
+    case spanish = "es"
+    case german = "de"
+    case french = "fr"
+    case japanese = "ja"
 
     public var id: String { rawValue }
 
@@ -14,6 +18,10 @@ public enum AppLanguage: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .english: "English"
         case .traditionalChinese: "繁體中文"
+        case .spanish: "Español"
+        case .german: "Deutsch"
+        case .french: "Français"
+        case .japanese: "日本語"
         }
     }
 
@@ -58,10 +66,80 @@ public enum AppLanguage: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
-/// Returns `zh` or `en` for the current language. Both versions of a text sit side by
-/// side at each call site, so a change to one is easy to carry over to the other.
-public func tr(_ zh: String, _ en: String) -> String {
-    AppLanguage.current == .english ? en : zh
+/// Returns the text in the current language. Chinese and English sit side by side at each
+/// call site; the other languages are looked up in `Translations.table` by the English text
+/// and fall back to English.
+public func tr(_ zh: String, _ en: TranslatableText) -> String {
+    let language: KeyPath<Translation, String>
+    switch AppLanguage.current {
+    case .traditionalChinese: return zh
+    case .english: return en.text
+    case .spanish: language = \.es
+    case .german: language = \.de
+    case .french: language = \.fr
+    case .japanese: language = \.ja
+    }
+    return en.filling(Translations.table[en.key]?[keyPath: language])
+}
+
+/// An English text that remembers which parts were inserted, so that a translation can put
+/// them in another order: `"\(3) of \(5) selected"` has the key `"{1} of {2} selected"`.
+public struct TranslatableText: ExpressibleByStringInterpolation, Sendable {
+    /// The finished English text.
+    let text: String
+    /// The text with `{1}`, `{2}`, … in place of the inserted values.
+    let key: String
+    private let values: [String]
+
+    public init(stringLiteral value: String) {
+        text = value
+        key = value
+        values = []
+    }
+
+    public init(stringInterpolation: StringInterpolation) {
+        text = stringInterpolation.text
+        key = stringInterpolation.key
+        values = stringInterpolation.values
+    }
+
+    public struct StringInterpolation: StringInterpolationProtocol {
+        fileprivate var text = ""
+        fileprivate var key = ""
+        fileprivate var values: [String] = []
+
+        public init(literalCapacity: Int, interpolationCount: Int) {}
+
+        public mutating func appendLiteral(_ literal: String) {
+            text += literal
+            key += literal
+        }
+
+        public mutating func appendInterpolation<Value>(_ value: Value) {
+            values.append(String(describing: value))
+            text += values[values.count - 1]
+            key += "{\(values.count)}"
+        }
+    }
+
+    /// Puts the values into a translation; English when there is no translation. Inserted
+    /// values are not scanned, so a value that itself contains `{1}` stays as it is.
+    func filling(_ translation: String?) -> String {
+        guard let translation else { return text }
+        guard !values.isEmpty else { return translation }
+        var result = ""
+        var rest = Substring(translation)
+        while let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
+            result += rest[..<open]
+            if let number = Int(rest[rest.index(after: open)..<close]), values.indices.contains(number - 1) {
+                result += values[number - 1]
+            } else {
+                result += rest[open...close]
+            }
+            rest = rest[rest.index(after: close)...]
+        }
+        return result + rest
+    }
 }
 
 /// Thread-safe storage for the current language that also reports reads and writes to
