@@ -123,7 +123,11 @@ scripts/build_app.sh --install
 這個 app 沒有經過 Apple 公證。用 Homebrew 或 ZIP 安裝時，macOS 會阻擋第一次開啟：
 1. 開啟 app，出現警告後先關閉警告。
 2. 到「系統設定 → 隱私權與安全性」，找到 SessionHistoryExporter，按「強制打開」。
-3. 之後就能正常開啟。更新到新版本後，可能需要再允許一次。
+3. 之後就能正常開啟。
+
+**更新之後：** 從 0.1.1 起，每個版本都用同一張憑證簽章。用 Homebrew 更新時會沿用你先前的允許，不需要再按一次「強制打開」。有兩種情況例外：
+- 從 0.1.0 更新時，因為簽章方式不同，需要再允許一次。
+- 自己下載 ZIP 更新時，macOS 可能會再詢問一次。
 
 如果 macOS 顯示的是惡意軟體或檔案損毀警告，請不要繼續開啟。
 
@@ -233,9 +237,10 @@ Sources/SessionHistoryUI         SwiftUI 介面、圖示繪製與切換
 Sources/SessionHistoryExporter   App 進入點
 Tests/SessionHistoryCoreTests    單元測試（Swift Testing）
 scripts/build_app.sh             建置 .app；加上 --install 會安裝到 /Applications
-scripts/package_release.sh       把建置好的 .app 打包成發布用的 ZIP，並顯示 SHA-256
+scripts/package_release.sh       把建置好的 .app 簽章並打包成發布用的 ZIP，顯示 SHA-256
+scripts/release_signing.py       建立發布用的簽章憑證，並用它簽署發布版本
 scripts/render_icons.sh          重新產生 packaging/AppIcon.icns 和 docs/images 裡的圖示預覽
-packaging/                       Info.plist、內建圖示、各語言的 app 名稱（*.lproj）
+packaging/                       Info.plist、內建圖示、各語言的 app 名稱（*.lproj）、簽章憑證的公開指紋
 ```
 
 常用指令：
@@ -261,6 +266,11 @@ open Package.swift
   2. 依序執行 `scripts/build_app.sh` 和 `scripts/package_release.sh`。
   3. 建立 `vX.Y.Z` 標籤，並在 GitHub Release 附上 `SessionHistoryExporter-X.Y.Z.zip`。
   4. 正式版發布後，`.github/workflows` 裡的流程會通知 [homebrew-tap](https://github.com/hawkiyc-research/homebrew-tap) 核對並更新版本。倉庫變數 `TAP_APP_CLIENT_ID` 沒有設定時，會略過通知。
+- **發布用的簽章憑證：**
+  - 所有發布版本都必須用同一張自簽憑證，使用者更新後才不用重新允許。`scripts/package_release.sh` 找不到這張憑證時會停止，不會改用其他簽章。
+  - 私鑰加密存放在 `~/Library/Application Support/Release Signing Keys/session-history-exporter.p12`，密碼在登入鑰匙圈。Git 裡只有公開指紋 `packaging/ReleaseSigner.sha256`。
+  - 請備份私鑰檔和密碼。遺失後無法重建，換新憑證會讓所有使用者再允許一次。
+  - 自行 fork 並發布時，請先刪除 `packaging/ReleaseSigner.sha256`，再執行一次 `scripts/release_signing.py init` 建立自己的憑證。
 
 ### 授權
 
@@ -384,7 +394,11 @@ This command does three things:
 The app is not notarized by Apple. When it was installed with Homebrew or from the ZIP, macOS blocks the first launch:
 1. Open the app and close the warning that appears.
 2. In System Settings → Privacy & Security, find SessionHistoryExporter and click "Open Anyway".
-3. From then on it opens normally. You may have to allow it again after an update.
+3. From then on it opens normally.
+
+**After an update:** from 0.1.1 on, every version is signed with the same certificate. Updates through Homebrew keep your earlier approval, so you do not have to click "Open Anyway" again. There are two exceptions:
+- Updating from 0.1.0 needs one more approval, because that version was signed differently.
+- When you update with a ZIP you downloaded yourself, macOS may ask again.
 
 If macOS warns about malware or a damaged file instead, do not open the app.
 
@@ -496,9 +510,10 @@ Sources/SessionHistoryUI         SwiftUI interface, icon drawing and switching
 Sources/SessionHistoryExporter   App entry point
 Tests/SessionHistoryCoreTests    Unit tests (Swift Testing)
 scripts/build_app.sh             Builds the .app; --install installs it to /Applications
-scripts/package_release.sh       Packs the built .app into the release ZIP and prints its SHA-256
+scripts/package_release.sh       Signs the built .app, packs it into the release ZIP and prints its SHA-256
+scripts/release_signing.py       Creates the release signing certificate and signs releases with it
 scripts/render_icons.sh          Regenerates packaging/AppIcon.icns and the icon previews in docs/images
-packaging/                       Info.plist, the bundled icon and localized app names (*.lproj)
+packaging/                       Info.plist, the bundled icon, localized app names (*.lproj) and the certificate's public fingerprint
 ```
 
 Common commands:
@@ -524,6 +539,11 @@ open Package.swift
   2. Run `scripts/build_app.sh`, then `scripts/package_release.sh`.
   3. Create the tag `vX.Y.Z` and a GitHub Release with `SessionHistoryExporter-X.Y.Z.zip` attached.
   4. Once a stable release is published, the workflows in `.github/workflows` ask [homebrew-tap](https://github.com/hawkiyc-research/homebrew-tap) to verify it and update its version. Without the repository variable `TAP_APP_CLIENT_ID`, this notice is skipped.
+- **The release signing certificate:**
+  - Every release has to be signed with the same self-signed certificate; otherwise users have to allow the app again after updating. `scripts/package_release.sh` stops when the certificate is missing and never falls back to another signature.
+  - The private key is stored encrypted in `~/Library/Application Support/Release Signing Keys/session-history-exporter.p12`, and its password is in the login keychain. Git only holds the public fingerprint, `packaging/ReleaseSigner.sha256`.
+  - Back up the key file and its password. A lost key cannot be recreated, and a new certificate makes every user allow the app once more.
+  - To publish releases of a fork, delete `packaging/ReleaseSigner.sha256`, then run `scripts/release_signing.py init` once to create your own certificate.
 
 ### License
 

@@ -37,13 +37,13 @@ ZIP="$DIST_DIR/$APP_NAME-$VERSION.zip"
 [[ ! -e "$ZIP" ]] || { echo "$ZIP already exists. Move it away first." >&2; exit 1; }
 
 # Debug symbols hold the folder paths of the Mac that built the app. Strip them from a
-# copy, then sign that copy again because stripping changes the executable.
+# copy, then sign that copy with the release certificate. Every release has to use the
+# same one: macOS and Homebrew then treat an update as the app the user already allowed.
 RELEASE_APP="$DIST_DIR/release/$APP_NAME.app"
 mkdir -p "$DIST_DIR/release"
 ditto --norsrc --noextattr --noqtn "$APP_DIR" "$RELEASE_APP"
 strip -S "$RELEASE_APP/Contents/MacOS/$APP_NAME"
-codesign --force --sign - --timestamp=none "$RELEASE_APP"
-codesign --verify --deep --strict "$RELEASE_APP"
+/usr/bin/python3 -I "$ROOT/scripts/release_signing.py" sign "$RELEASE_APP"
 if grep -qaF "$HOME/" "$RELEASE_APP/Contents/MacOS/$APP_NAME"; then
     echo "The executable still contains paths of this Mac. Not packing it." >&2
     exit 1
