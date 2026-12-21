@@ -114,7 +114,8 @@ scripts/build_app.sh --install
 3. 複製到「應用程式」資料夾（`/Applications`）。完成後就能在 Launchpad 或 Spotlight 找到它。
 
 **其他用法：**
-- 只建置、不安裝：執行 `scripts/build_app.sh`，成品放在系統暫存資料夾，最後一行會顯示完整位置。不放在專案裡，是因為 macOS 會登記它在文件資料夾等處找到的 app，app 更新工具看到同一個 app 有兩份時會停止更新。
+- 只建置、不安裝：執行 `scripts/build_app.sh`，成品放在系統暫存資料夾，最後一行會顯示完整位置。這一份是給 `scripts/package_release.sh` 打包用的，打包後會自動刪除；只建置不打包時，用完請自行刪除。macOS 會登記它在各處找到的 app，暫存資料夾也包括在內，app 更新工具看到同一個 app 有兩份時會停止更新。
+- 加上 `--install` 時，安裝完成後暫存的那一份會自動刪除，電腦上只留「應用程式」裡那一份。
 - 安裝到其他資料夾：`INSTALL_DIR=~/Applications scripts/build_app.sh --install`
 - 更新到新版本：先 `git pull`，再執行一次 `scripts/build_app.sh --install`。
 - 已經用 Homebrew 安裝時，`--install` 會停下來，因為自行建置的版本會蓋掉 Homebrew 管理的那一份，macOS 對它的允許也會失效。請先 `brew uninstall --cask session-history-exporter`；確定要直接覆蓋時，改用 `ALLOW_HOMEBREW_OVERWRITE=1 scripts/build_app.sh --install`。
@@ -239,6 +240,7 @@ Sources/SessionHistoryUI         SwiftUI 介面、圖示繪製與切換
 Sources/SessionHistoryExporter   App 進入點
 Tests/SessionHistoryCoreTests    單元測試（Swift Testing）
 scripts/build_app.sh             建置 .app；加上 --install 會安裝到 /Applications
+scripts/app_copies.sh            建置與打包腳本共用：刪除暫存的 app、檢查其他登記的副本
 scripts/package_release.sh       把建置好的 .app 簽章並打包成發布用的 ZIP，顯示 SHA-256
 scripts/release_signing.py       建立發布用的簽章憑證，並用它簽署發布版本
 scripts/registered_copies.swift  列出 macOS 登記的其他 app 副本；建置與打包腳本會自動執行
@@ -388,7 +390,8 @@ This command does three things:
 3. Copies it to `/Applications`. After that, you can find it in Launchpad or Spotlight.
 
 **Other options:**
-- Build without installing: run `scripts/build_app.sh`. The app goes to a temporary folder; the last line shows where. It is kept out of the project because macOS registers apps it finds in folders such as Documents, and app updaters stop when they see two copies of the same app.
+- Build without installing: run `scripts/build_app.sh`. The app goes to a temporary folder; the last line shows where. That copy is meant for `scripts/package_release.sh`, which deletes it after packing; if you only build, delete it when you are done. macOS registers apps it finds almost anywhere, the temporary folder included, and app updaters stop when they see two copies of the same app.
+- With `--install`, the temporary copy is deleted once the app is installed, so only the copy in Applications remains.
 - Install to another folder: `INSTALL_DIR=~/Applications scripts/build_app.sh --install`
 - Update to a new version: run `git pull`, then `scripts/build_app.sh --install` again.
 - If you installed the app with Homebrew, `--install` stops: your own build would replace the copy Homebrew manages, and the approval macOS keeps for it would no longer apply. Run `brew uninstall --cask session-history-exporter` first, or `ALLOW_HOMEBREW_OVERWRITE=1 scripts/build_app.sh --install` to replace it anyway.
@@ -515,6 +518,7 @@ Sources/SessionHistoryUI         SwiftUI interface, icon drawing and switching
 Sources/SessionHistoryExporter   App entry point
 Tests/SessionHistoryCoreTests    Unit tests (Swift Testing)
 scripts/build_app.sh             Builds the .app; --install installs it to /Applications
+scripts/app_copies.sh            Shared by the build and packaging scripts: deletes staged apps, checks for other registered copies
 scripts/package_release.sh       Signs the built .app, packs it into the release ZIP and prints its SHA-256
 scripts/release_signing.py       Creates the release signing certificate and signs releases with it
 scripts/registered_copies.swift  Lists other copies of the app registered with macOS; run by the build and packaging scripts

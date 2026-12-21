@@ -6,8 +6,9 @@
 #          STAGE_DIR=<path>            (default: $TMPDIR/SessionHistoryExporter-build)
 #
 # The version comes from the built app. The Homebrew tap expects this exact file
-# name, a single app at the top level and an arm64 executable. The signed copy stays
-# in STAGE_DIR: an app left in the project would count as a second installation.
+# name, a single app at the top level and an arm64 executable. Both staged copies (the
+# build and the signed one) are deleted afterwards, also when packing fails: a copy
+# left anywhere would count as a second installation (see app_copies.sh).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,20 +18,8 @@ INSTALL_DIR="${INSTALL_DIR:-/Applications}"
 STAGE_DIR="${STAGE_DIR:-${TMPDIR:-/tmp}/$APP_NAME-build}"
 APP_DIR="${STAGE_DIR%/}/$APP_NAME.app"
 
-LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$ROOT/packaging/Info.plist")"
-
-# App updaters (Homebrew front ends such as Stein) stop when macOS knows more than one copy
-# of this app. Fails with the list of copies other than the installed one.
-check_other_copies() {
-    local others
-    if ! others="$(xcrun swift "$ROOT/scripts/registered_copies.swift" "$BUNDLE_ID" "$INSTALL_DIR/$APP_NAME.app")"; then
-        echo "macOS has other copies of $APP_NAME registered:" >&2
-        echo "$others" >&2
-        echo "Remove them (left over from older builds), or app updaters will refuse to update it." >&2
-        return 1
-    fi
-}
+# shellcheck source=app_copies.sh
+source "$ROOT/scripts/app_copies.sh"
 
 case "${1:-}" in
     "") ;;
@@ -39,6 +28,10 @@ case "${1:-}" in
 esac
 
 [[ -d "$APP_DIR" ]] || { echo "Build the app first: scripts/build_app.sh" >&2; exit 1; }
+RELEASE_APP="${STAGE_DIR%/}/release/$APP_NAME.app"
+# Both staged copies only exist to be packed: delete them whether packing works or not
+# (after a failure, build again before packing again).
+trap 'remove_staged "$RELEASE_APP"; remove_staged "$APP_DIR"' EXIT
 
 plist_value() { /usr/libexec/PlistBuddy -c "Print :$1" "$2/Info.plist"; }
 VERSION="$(plist_value CFBundleShortVersionString "$APP_DIR/Contents")"
@@ -58,7 +51,6 @@ ZIP="$DIST_DIR/$APP_NAME-$VERSION.zip"
 # Debug symbols hold the folder paths of the Mac that built the app. Strip them from a
 # copy, then sign that copy with the release certificate. Every release has to use the
 # same one: macOS and Homebrew then treat an update as the app the user already allowed.
-RELEASE_APP="${STAGE_DIR%/}/release/$APP_NAME.app"
 mkdir -p "${STAGE_DIR%/}/release" "$DIST_DIR"
 ditto --norsrc --noextattr --noqtn "$APP_DIR" "$RELEASE_APP"
 strip -S "$RELEASE_APP/Contents/MacOS/$APP_NAME"
@@ -70,7 +62,8 @@ fi
 
 # Leave out Finder metadata; the signature is stored in regular files.
 ditto -c -k --norsrc --noextattr --noqtn --keepParent "$RELEASE_APP" "$ZIP"
-"$LSREGISTER" -u "$RELEASE_APP" >/dev/null 2>&1 || true
+remove_staged "$RELEASE_APP"
+remove_staged "$APP_DIR"
 echo "==> Packed: $ZIP"
 shasum -a 256 "$ZIP"
 # Publishing is the next step; catch copies that would stop the update test first.

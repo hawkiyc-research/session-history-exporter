@@ -7,10 +7,10 @@
 #          STAGE_DIR=<path>            (default: $TMPDIR/SessionHistoryExporter-build)
 #          INSTALL_DIR=<path>          (default: /Applications)
 #
-# The bundle is assembled in STAGE_DIR, outside the project. macOS registers apps it
-# finds in indexed folders such as Documents, and app updaters then report several
-# copies of one app. The bundle is updated in place (files are overwritten, never
-# deleted) and signed ad hoc so it runs on this Mac without notarization.
+# The bundle is assembled in STAGE_DIR and signed ad hoc so it runs on this Mac without
+# notarization. With --install the staged copy is deleted once it is installed; without
+# it, the copy stays for scripts/package_release.sh, which deletes it after packing.
+# A copy left anywhere would count as a second installation (see app_copies.sh).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,20 +20,8 @@ STAGE_DIR="${STAGE_DIR:-${TMPDIR:-/tmp}/$APP_NAME-build}"
 APP_DIR="${STAGE_DIR%/}/$APP_NAME.app"
 INSTALL_DIR="${INSTALL_DIR:-/Applications}"
 
-LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$ROOT/packaging/Info.plist")"
-
-# App updaters (Homebrew front ends such as Stein) stop when macOS knows more than one copy
-# of this app. Fails with the list of copies other than the installed one.
-check_other_copies() {
-    local others
-    if ! others="$(xcrun swift "$ROOT/scripts/registered_copies.swift" "$BUNDLE_ID" "$INSTALL_DIR/$APP_NAME.app")"; then
-        echo "macOS has other copies of $APP_NAME registered:" >&2
-        echo "$others" >&2
-        echo "Remove them (left over from older builds), or app updaters will refuse to update it." >&2
-        return 1
-    fi
-}
+# shellcheck source=app_copies.sh
+source "$ROOT/scripts/app_copies.sh"
 
 INSTALL=0
 for arg in "$@"; do
@@ -91,6 +79,10 @@ if [[ "$INSTALL" == 1 ]]; then
     echo "==> Installing to $INSTALL_DIR/$APP_NAME.app"
     ditto "$APP_DIR" "$INSTALL_DIR/$APP_NAME.app"
     echo "==> Installed: $INSTALL_DIR/$APP_NAME.app"
+    remove_staged "$APP_DIR"
+else
+    echo "    Pack it with scripts/package_release.sh, which then deletes this copy, or delete it"
+    echo "    yourself when you are done: a copy left there can stop app updaters."
 fi
 
 check_other_copies
