@@ -114,7 +114,7 @@ scripts/build_app.sh --install
 3. 複製到「應用程式」資料夾（`/Applications`）。完成後就能在 Launchpad 或 Spotlight 找到它。
 
 **其他用法：**
-- 只建置、不安裝：執行 `scripts/build_app.sh`，成品在 `dist/SessionHistoryExporter.app`。
+- 只建置、不安裝：執行 `scripts/build_app.sh`，成品放在系統暫存資料夾，最後一行會顯示完整位置。不放在專案裡，是因為 macOS 會登記它在文件資料夾等處找到的 app，app 更新工具看到同一個 app 有兩份時會停止更新。
 - 安裝到其他資料夾：`INSTALL_DIR=~/Applications scripts/build_app.sh --install`
 - 更新到新版本：先 `git pull`，再執行一次 `scripts/build_app.sh --install`。
 
@@ -385,7 +385,7 @@ This command does three things:
 3. Copies it to `/Applications`. After that, you can find it in Launchpad or Spotlight.
 
 **Other options:**
-- Build without installing: run `scripts/build_app.sh`. The app is in `dist/SessionHistoryExporter.app`.
+- Build without installing: run `scripts/build_app.sh`. The app goes to a temporary folder; the last line shows where. It is kept out of the project because macOS registers apps it finds in folders such as Documents, and app updaters stop when they see two copies of the same app.
 - Install to another folder: `INSTALL_DIR=~/Applications scripts/build_app.sh --install`
 - Update to a new version: run `git pull`, then `scripts/build_app.sh --install` again.
 

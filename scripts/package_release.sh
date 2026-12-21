@@ -2,20 +2,23 @@
 # Pack the built app into the ZIP that is attached to a GitHub Release.
 #
 # Usage:   scripts/build_app.sh && scripts/package_release.sh
-# Env:     DIST_DIR=<path>             (default: <repo>/dist)
+# Env:     DIST_DIR=<path>             (default: <repo>/dist), where the ZIP goes
+#          STAGE_DIR=<path>            (default: $TMPDIR/SessionHistoryExporter-build)
 #
 # The version comes from the built app. The Homebrew tap expects this exact file
-# name, a single app at the top level and an arm64 executable.
+# name, a single app at the top level and an arm64 executable. The signed copy stays
+# in STAGE_DIR: an app left in the project would count as a second installation.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="SessionHistoryExporter"
 DIST_DIR="${DIST_DIR:-$ROOT/dist}"
-APP_DIR="$DIST_DIR/$APP_NAME.app"
+STAGE_DIR="${STAGE_DIR:-${TMPDIR:-/tmp}/$APP_NAME-build}"
+APP_DIR="${STAGE_DIR%/}/$APP_NAME.app"
 
 case "${1:-}" in
     "") ;;
-    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
 esac
 
@@ -39,8 +42,8 @@ ZIP="$DIST_DIR/$APP_NAME-$VERSION.zip"
 # Debug symbols hold the folder paths of the Mac that built the app. Strip them from a
 # copy, then sign that copy with the release certificate. Every release has to use the
 # same one: macOS and Homebrew then treat an update as the app the user already allowed.
-RELEASE_APP="$DIST_DIR/release/$APP_NAME.app"
-mkdir -p "$DIST_DIR/release"
+RELEASE_APP="${STAGE_DIR%/}/release/$APP_NAME.app"
+mkdir -p "${STAGE_DIR%/}/release" "$DIST_DIR"
 ditto --norsrc --noextattr --noqtn "$APP_DIR" "$RELEASE_APP"
 strip -S "$RELEASE_APP/Contents/MacOS/$APP_NAME"
 /usr/bin/python3 -I "$ROOT/scripts/release_signing.py" sign "$RELEASE_APP"

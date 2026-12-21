@@ -4,25 +4,27 @@
 # Usage:   scripts/build_app.sh [--install]
 #          --install   also copy the app to $INSTALL_DIR so it shows up in Launchpad
 # Env:     CONFIG=release|debug        (default: release)
-#          DIST_DIR=<path>             (default: <repo>/dist)
+#          STAGE_DIR=<path>            (default: $TMPDIR/SessionHistoryExporter-build)
 #          INSTALL_DIR=<path>          (default: /Applications)
 #
-# The bundle is updated in place (files are overwritten, never deleted) and
-# signed ad hoc so it runs on this Mac without notarization.
+# The bundle is assembled in STAGE_DIR, outside the project. macOS registers apps it
+# finds in indexed folders such as Documents, and app updaters then report several
+# copies of one app. The bundle is updated in place (files are overwritten, never
+# deleted) and signed ad hoc so it runs on this Mac without notarization.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="SessionHistoryExporter"
 CONFIG="${CONFIG:-release}"
-DIST_DIR="${DIST_DIR:-$ROOT/dist}"
-APP_DIR="$DIST_DIR/$APP_NAME.app"
+STAGE_DIR="${STAGE_DIR:-${TMPDIR:-/tmp}/$APP_NAME-build}"
+APP_DIR="${STAGE_DIR%/}/$APP_NAME.app"
 INSTALL_DIR="${INSTALL_DIR:-/Applications}"
 
 INSTALL=0
 for arg in "$@"; do
     case "$arg" in
         --install) INSTALL=1 ;;
-        -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
         *) echo "Unknown option: $arg (see --help)" >&2; exit 2 ;;
     esac
 done
