@@ -13,8 +13,24 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="SessionHistoryExporter"
 DIST_DIR="${DIST_DIR:-$ROOT/dist}"
+INSTALL_DIR="${INSTALL_DIR:-/Applications}"
 STAGE_DIR="${STAGE_DIR:-${TMPDIR:-/tmp}/$APP_NAME-build}"
 APP_DIR="${STAGE_DIR%/}/$APP_NAME.app"
+
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$ROOT/packaging/Info.plist")"
+
+# App updaters (Homebrew front ends such as Stein) stop when macOS knows more than one copy
+# of this app. Fails with the list of copies other than the installed one.
+check_other_copies() {
+    local others
+    if ! others="$(xcrun swift "$ROOT/scripts/registered_copies.swift" "$BUNDLE_ID" "$INSTALL_DIR/$APP_NAME.app")"; then
+        echo "macOS has other copies of $APP_NAME registered:" >&2
+        echo "$others" >&2
+        echo "Remove them (left over from older builds), or app updaters will refuse to update it." >&2
+        return 1
+    fi
+}
 
 case "${1:-}" in
     "") ;;
@@ -54,5 +70,8 @@ fi
 
 # Leave out Finder metadata; the signature is stored in regular files.
 ditto -c -k --norsrc --noextattr --noqtn --keepParent "$RELEASE_APP" "$ZIP"
+"$LSREGISTER" -u "$RELEASE_APP" >/dev/null 2>&1 || true
 echo "==> Packed: $ZIP"
 shasum -a 256 "$ZIP"
+# Publishing is the next step; catch copies that would stop the update test first.
+check_other_copies

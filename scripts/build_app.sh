@@ -20,6 +20,21 @@ STAGE_DIR="${STAGE_DIR:-${TMPDIR:-/tmp}/$APP_NAME-build}"
 APP_DIR="${STAGE_DIR%/}/$APP_NAME.app"
 INSTALL_DIR="${INSTALL_DIR:-/Applications}"
 
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$ROOT/packaging/Info.plist")"
+
+# App updaters (Homebrew front ends such as Stein) stop when macOS knows more than one copy
+# of this app. Fails with the list of copies other than the installed one.
+check_other_copies() {
+    local others
+    if ! others="$(xcrun swift "$ROOT/scripts/registered_copies.swift" "$BUNDLE_ID" "$INSTALL_DIR/$APP_NAME.app")"; then
+        echo "macOS has other copies of $APP_NAME registered:" >&2
+        echo "$others" >&2
+        echo "Remove them (left over from older builds), or app updaters will refuse to update it." >&2
+        return 1
+    fi
+}
+
 INSTALL=0
 for arg in "$@"; do
     case "$arg" in
@@ -30,6 +45,16 @@ for arg in "$@"; do
 done
 
 cd "$ROOT"
+
+# A copy installed by Homebrew is signed with the release certificate. This build is
+# signed ad hoc, so writing it over that copy loses the approval macOS keeps for it,
+# and Homebrew would still believe its own version is installed.
+if [[ "$INSTALL" == 1 && "${ALLOW_HOMEBREW_OVERWRITE:-0}" != 1 ]] && command -v brew >/dev/null \
+    && [[ -d "$(brew --caskroom)/session-history-exporter" ]]; then
+    echo "Homebrew manages $INSTALL_DIR/$APP_NAME.app. Run 'brew uninstall --cask session-history-exporter'" >&2
+    echo "first, or set ALLOW_HOMEBREW_OVERWRITE=1 to replace it anyway." >&2
+    exit 1
+fi
 
 echo "==> Building $APP_NAME ($CONFIG)"
 swift build -c "$CONFIG" --product "$APP_NAME"
@@ -56,6 +81,8 @@ xattr -c "$APP_DIR"
 echo "==> Signing (ad hoc)"
 codesign --force --sign - --timestamp=none "$APP_DIR"
 
+# Not meant to be opened from here: keep it out of the list of installed apps.
+"$LSREGISTER" -u "$APP_DIR" >/dev/null 2>&1 || true
 echo "==> Built: $APP_DIR"
 
 if [[ "$INSTALL" == 1 ]]; then
@@ -65,3 +92,5 @@ if [[ "$INSTALL" == 1 ]]; then
     ditto "$APP_DIR" "$INSTALL_DIR/$APP_NAME.app"
     echo "==> Installed: $INSTALL_DIR/$APP_NAME.app"
 fi
+
+check_other_copies
