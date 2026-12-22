@@ -33,7 +33,7 @@
 - **工具輸出的長度上限：** 可以設定每一項工具輸出最多保留幾個字元，避免匯出檔過大。
 - **四種輸出格式：** Markdown、JSON、CSV、Text。
 - **四款 app 圖示：** 可以在設定裡切換。
-- **介面語言：** 繁體中文、英文、西班牙文、德文、法文、日文，或跟隨系統。匯出檔裡由 app 產生的標籤（例如「問題」「回答」、對話資訊表）也使用同一種語言。
+- **介面語言：** 繁體中文、英文、西班牙文、德文、法文、日文、韓文，或跟隨系統。匯出檔裡由 app 產生的標籤（例如「問題」「回答」、對話資訊表）也使用同一種語言。
 
 ### 支援的資料來源
 
@@ -165,7 +165,7 @@ app 會記住上次選的來源、格式和內容選項。
 
 ### 介面語言
 
-1. 開啟「設定⋯」（快捷鍵 ⌘,），在「語言」區塊的「介面語言」選擇「跟隨系統」「繁體中文」「English」「Español」「Deutsch」「Français」或「日本語」。
+1. 開啟「設定⋯」（快捷鍵 ⌘,），在「語言」區塊的「介面語言」選擇「跟隨系統」「繁體中文」「English」「Español」「Deutsch」「Français」「日本語」或「한국어」。
 2. app 裡的文字和匯出檔裡的標籤會立即切換。選單列、視窗標題等由 macOS 提供的文字，會在重新開啟 app 後切換。
 3. 「跟隨系統」會依照 macOS「系統設定 → 一般 → 語言與地區」裡的偏好語言順序，選第一個支援的語言；都不支援時使用英文。
 
@@ -229,7 +229,7 @@ CODEX_HOME=/path/to/codex /Applications/SessionHistoryExporter.app/Contents/MacO
 - **Antigravity：** 它的資料格式是從本機資料推斷出來的，是三個來源裡最可能因為 app 更新而失效的。
 - **圖片：** 不會嵌入匯出檔，只會標示「[圖片]」。
 - **匯出數量：** 一次匯出一段對話。
-- **介面語言：** 沒有簡體中文，也沒有上述六種以外的語言。偏好語言都不支援時，「跟隨系統」會顯示英文。
+- **介面語言：** 沒有簡體中文，也沒有上述七種以外的語言。偏好語言都不支援時，「跟隨系統」會顯示英文。
 - **公證：** 沒有經過 Apple 公證，第一次開啟需要手動允許，請看「[第一次開啟](#第一次開啟)」。
 
 ### 開發
@@ -265,7 +265,7 @@ open Package.swift
 - `open Package.swift` 會用 Xcode 開啟整個專案，可以使用 SwiftUI 預覽。
 - **新增資料來源：** 實作 `SessionSource` 協定（`listSessions()` 和 `loadTranscript(for:)`），再加進 `AppModel.defaultSources()`。
 - **修改圖示：** 改完 `Sources/SessionHistoryUI/Icons/AppIconArtwork.swift` 之後，執行 `scripts/render_icons.sh`，更新內建圖示和預覽圖。
-- **介面文字：** 每一段文字都用 `tr("中文", "English")` 把中文和英文寫在一起（定義在 `Sources/SessionHistoryCore/Support/Localization.swift`）。西班牙文、德文、法文、日文放在同一個目錄的 `Translations.swift`，以英文原文查找，插入的數值寫成 `{1}`、`{2}`。新增或修改文字時，六種語言要一起改；漏掉的話測試會失敗。
+- **介面文字：** 每一段文字都用 `tr("中文", "English")` 把中文和英文寫在一起（定義在 `Sources/SessionHistoryCore/Support/Localization.swift`）。西班牙文、德文、法文、日文、韓文放在同一個目錄的 `Translations.swift`，以英文原文查找，插入的數值寫成 `{1}`、`{2}`。新增或修改文字時，七種語言要一起改；漏掉的話測試會失敗。
 - **發布新版本：**
   1. 修改 `packaging/Info.plist` 的 `CFBundleShortVersionString` 和 `CFBundleVersion`。
   2. 依序執行 `scripts/build_app.sh` 和 `scripts/package_release.sh`。
@@ -309,7 +309,7 @@ Session History Exporter is a local macOS app. It exports conversation history t
 - **Output length cap:** limit how many characters each tool output keeps, so export files stay small.
 - **Four export formats:** Markdown, JSON, CSV, Text.
 - **Four app icons:** switch between them in Settings.
-- **Interface language:** English, Traditional Chinese, Spanish, German, French, Japanese, or follow the system. Labels that the app writes into exports (Question, Answer, the conversation info table) use the same language.
+- **Interface language:** English, Traditional Chinese, Spanish, German, French, Japanese, Korean, or follow the system. Labels that the app writes into exports (Question, Answer, the conversation info table) use the same language.
 
 ### Supported sources
 
@@ -443,7 +443,7 @@ The app remembers the last source, format and content options.
 
 ### Interface language
 
-1. Open Settings… (⌘,) and under Language set Interface language to System, 繁體中文 (Traditional Chinese), English, Español (Spanish), Deutsch (German), Français (French) or 日本語 (Japanese).
+1. Open Settings… (⌘,) and under Language set Interface language to System, 繁體中文 (Traditional Chinese), English, Español (Spanish), Deutsch (German), Français (French), 日本語 (Japanese) or 한국어 (Korean).
 2. Text in the app and labels in exported files switch right away. The menu bar, window titles and other text supplied by macOS switch after you reopen the app.
 3. System picks the first supported language in the preferred-language order of macOS (System Settings → General → Language & Region), and English when none is supported.
 
@@ -507,7 +507,7 @@ CODEX_HOME=/path/to/codex /Applications/SessionHistoryExporter.app/Contents/MacO
 - **Antigravity:** its data format was worked out from local data, so it is the source most likely to break after an app update.
 - **Images:** they are not embedded in exports; they are marked "[Image]" (「[圖片]」 in Chinese).
 - **Export count:** one conversation per export.
-- **Interface language:** Simplified Chinese and languages other than the six above are not available. With System chosen, the app shows English when none of your preferred languages is supported.
+- **Interface language:** Simplified Chinese and languages other than the seven above are not available. With System chosen, the app shows English when none of your preferred languages is supported.
 - **Notarization:** the app is not notarized by Apple, so the first launch has to be allowed by hand; see [First launch](#first-launch).
 
 ### Development
@@ -543,7 +543,7 @@ open Package.swift
 - `open Package.swift` opens the whole project in Xcode, where SwiftUI previews work.
 - **Adding a source:** implement the `SessionSource` protocol (`listSessions()` and `loadTranscript(for:)`), then add it to `AppModel.defaultSources()`.
 - **Changing an icon:** after editing `Sources/SessionHistoryUI/Icons/AppIconArtwork.swift`, run `scripts/render_icons.sh` to update the bundled icon and the previews.
-- **Interface text:** every piece of text is written with `tr("中文", "English")`, which keeps Chinese and English together (defined in `Sources/SessionHistoryCore/Support/Localization.swift`). Spanish, German, French and Japanese are in `Translations.swift` in the same folder, looked up by the English text, with inserted values written as `{1}`, `{2}`. Change all six languages when you add or edit text; a test fails when one is missing.
+- **Interface text:** every piece of text is written with `tr("中文", "English")`, which keeps Chinese and English together (defined in `Sources/SessionHistoryCore/Support/Localization.swift`). Spanish, German, French, Japanese and Korean are in `Translations.swift` in the same folder, looked up by the English text, with inserted values written as `{1}`, `{2}`. Change all seven languages when you add or edit text; a test fails when one is missing.
 - **Releasing a new version:**
   1. Change `CFBundleShortVersionString` and `CFBundleVersion` in `packaging/Info.plist`.
   2. Run `scripts/build_app.sh`, then `scripts/package_release.sh`.

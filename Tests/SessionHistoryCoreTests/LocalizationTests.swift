@@ -13,10 +13,11 @@ import Testing
         #expect(AppLanguage.matching(["de-AT"]) == .german)
         #expect(AppLanguage.matching(["fr-CA"]) == .french)
         #expect(AppLanguage.matching(["ja-JP"]) == .japanese)
-        // Korean is not available, so the next preferred language wins.
-        #expect(AppLanguage.matching(["ko", "zh-Hant-TW", "en"]) == .traditionalChinese)
+        #expect(AppLanguage.matching(["ko-KR"]) == .korean)
+        // Italian is not available, so the next preferred language wins.
+        #expect(AppLanguage.matching(["it", "zh-Hant-TW", "en"]) == .traditionalChinese)
         // Nothing available: English, as macOS falls back to the development language.
-        #expect(AppLanguage.matching(["ko", "it"]) == .english)
+        #expect(AppLanguage.matching(["it", "pt-BR"]) == .english)
         #expect(AppLanguage.matching([]) == .english)
     }
 
@@ -34,6 +35,7 @@ import Testing
         (.german, "Frage", "2 von 5 ausgewählt"),
         (.french, "Question", "2 sur 5 sélectionnés"),
         (.japanese, "質問", "5件中2件を選択"), // the values change places
+        (.korean, "질문", "5개 중 2개 선택"),
     ])
     func looksUpTranslations(language: AppLanguage, question: String, selected: String) {
         AppLanguage.$override.withValue(language) {
@@ -67,7 +69,7 @@ import Testing
             text.matches(of: /\{\d\}|%\.1f|[\n|*`<]/).map { String($0.output) }.sorted()
         }
         for (key, translation) in Translations.table {
-            for text in [translation.es, translation.de, translation.fr, translation.ja] {
+            for text in [translation.es, translation.de, translation.fr, translation.ja, translation.ko] {
                 #expect(!text.isEmpty)
                 #expect(shape(text) == shape(key), "\(key) → \(text)")
             }

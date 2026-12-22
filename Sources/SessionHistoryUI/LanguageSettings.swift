@@ -11,6 +11,7 @@ public enum LanguagePreference: String, CaseIterable, Identifiable, Sendable {
     case german
     case french
     case japanese
+    case korean
 
     public var id: String { rawValue }
 
@@ -24,6 +25,7 @@ public enum LanguagePreference: String, CaseIterable, Identifiable, Sendable {
         case .german: .german
         case .french: .french
         case .japanese: .japanese
+        case .korean: .korean
         }
     }
 }

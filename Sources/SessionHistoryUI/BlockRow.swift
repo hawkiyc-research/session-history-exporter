@@ -63,7 +63,7 @@ struct BlockRow: View {
     /// "問題 1234".
     private static var titleWidth: CGFloat {
         switch AppLanguage.current {
-        case .traditionalChinese, .japanese: 58
+        case .traditionalChinese, .japanese, .korean: 58
         case .spanish: 90
         case .english, .german, .french: 82
         }

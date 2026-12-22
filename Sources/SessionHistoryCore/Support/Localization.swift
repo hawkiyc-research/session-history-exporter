@@ -10,6 +10,7 @@ public enum AppLanguage: String, CaseIterable, Sendable, Identifiable {
     case german = "de"
     case french = "fr"
     case japanese = "ja"
+    case korean = "ko"
 
     public var id: String { rawValue }
 
@@ -22,6 +23,7 @@ public enum AppLanguage: String, CaseIterable, Sendable, Identifiable {
         case .german: "Deutsch"
         case .french: "Français"
         case .japanese: "日本語"
+        case .korean: "한국어"
         }
     }
 
@@ -78,6 +80,7 @@ public func tr(_ zh: String, _ en: TranslatableText) -> String {
     case .german: language = \.de
     case .french: language = \.fr
     case .japanese: language = \.ja
+    case .korean: language = \.ko
     }
     return en.filling(Translations.table[en.key]?[keyPath: language])
 }
