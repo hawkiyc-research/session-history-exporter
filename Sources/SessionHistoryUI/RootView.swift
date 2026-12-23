@@ -110,5 +110,15 @@ struct ScopeCheckbox: View {
         .labelsHidden()
         .toggleStyle(.checkbox)
         .help(label)
+        // macOS can merge a mixed checkbox into its row. Expose "select all"
+        // separately from navigation and announce a partial selection.
+        .accessibilityRepresentation {
+            let title = state == .mixed
+                ? tr("已選取部分對話。\(label)", "Some conversations are selected. \(label)")
+                : label
+            Toggle(title, isOn: value)
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+        }
     }
 }

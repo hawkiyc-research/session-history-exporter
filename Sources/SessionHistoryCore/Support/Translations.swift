@@ -430,6 +430,12 @@ enum Translations {
             ko: "프로젝트를 펼치고 대화를 열어 메시지를 선택하세요. 앱, 프로젝트 또는 여러 대화를 체크하면 한꺼번에 내보낼 수 있습니다."),
         "Expanded": .init(es: "Desplegado", de: "Ausgeklappt", fr: "Déplié", ja: "展開済み", ko: "펼쳐짐"),
         "Collapsed": .init(es: "Contraído", de: "Eingeklappt", fr: "Replié", ja: "折りたたみ済み", ko: "접힘"),
+        "Some conversations are selected. {1}": .init(
+            es: "Hay conversaciones seleccionadas. {1}",
+            de: "Einige Unterhaltungen sind ausgewählt. {1}",
+            fr: "Certaines conversations sont sélectionnées. {1}",
+            ja: "一部の会話が選択されています。{1}",
+            ko: "일부 대화가 선택되었습니다. {1}"),
         "Select all conversations in {1}, including archived and filtered conversations": .init(
             es: "Seleccionar todas las conversaciones de {1}, incluidas las archivadas y las ocultas por filtros",
             de: "Alle Unterhaltungen in {1} auswählen, auch archivierte und durch Filter ausgeblendete",
