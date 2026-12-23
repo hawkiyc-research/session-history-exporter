@@ -15,6 +15,7 @@ public struct TextExporter: DocumentExporter {
         out += "\(Self.heavyRule)\n\n"
 
         for block in document.blocks {
+            try Task.checkCancellation()
             var heading = "[\(ExportLabels.blockHeading(block))]"
             if let timestamp = block.timestamp {
                 heading += " \(ExportDateFormat.display(timestamp))"

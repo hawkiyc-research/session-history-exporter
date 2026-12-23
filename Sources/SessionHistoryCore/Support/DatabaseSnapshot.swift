@@ -5,7 +5,7 @@ import Foundation
 /// directory. The source app may be writing to the original at the same time, so we
 /// never open the original: we clone it (instant and space-free on APFS) and read the
 /// clone. The temporary directory is removed when the snapshot is deallocated.
-final class DatabaseSnapshot {
+final class DatabaseSnapshot: Sendable {
     let directory: URL
     /// Path of the copied main database file.
     let path: String

@@ -23,6 +23,7 @@ enum JSONLines {
         var pending = Data()
         var pendingOffset: UInt64 = 0
         while true {
+            try Task.checkCancellation()
             let chunk = try handle.read(upToCount: chunkSize) ?? Data()
             if chunk.isEmpty { break }
             pending.append(chunk)

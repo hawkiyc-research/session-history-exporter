@@ -220,6 +220,7 @@ public struct AntigravitySource: SessionSource {
 
         var raw: [(index: Int, type: Int, status: Int, payload: Data)] = []
         try db.query("SELECT idx, step_type, status, step_payload FROM steps ORDER BY idx") { row in
+            try Task.checkCancellation()
             raw.append((Int(row.int64(0) ?? 0), Int(row.int64(1) ?? 0), Int(row.int64(2) ?? 0), row.data(3) ?? Data()))
         }
 

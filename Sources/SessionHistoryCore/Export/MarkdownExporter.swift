@@ -15,6 +15,7 @@ public struct MarkdownExporter: DocumentExporter {
         out += "\n---\n\n"
 
         for block in document.blocks {
+            try Task.checkCancellation()
             out += "## \(ExportLabels.blockHeading(block))\n\n"
             if let timestamp = block.timestamp {
                 out += "*\(ExportDateFormat.display(timestamp))*\n\n"

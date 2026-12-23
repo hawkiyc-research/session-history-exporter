@@ -11,17 +11,44 @@ public struct CSVExporter: DocumentExporter {
     ]
 
     public func export(_ document: ExportDocument) throws -> Data {
-        var rows: [[String]] = [Self.header]
+        var data = Self.headerData(Self.header)
+        try appendEntries(document, prefix: "", to: &data)
+        return data
+    }
+
+    static var batchHeader: Data {
+        headerData(["source", "project", "session_id", "session_title", "workspace", "warnings"] + header)
+    }
+
+    private static func headerData(_ fields: [String]) -> Data {
+        var data = Data([0xEF, 0xBB, 0xBF])
+        data.append(contentsOf: (fields.joined(separator: ",") + "\r\n").utf8)
+        return data
+    }
+
+    /// Batch files have just one header and keep the conversation identity on
+    /// every row, including all nested sub-agent entries.
+    func batchRows(_ document: ExportDocument) throws -> Data {
+        let session = document.session
+        let metadata = [session.source.rawValue, session.project.name, session.sessionID,
+                        session.title, session.workspace ?? "", document.warnings.joined(separator: "\n")]
+        let prefix = metadata.map(Self.escape).joined(separator: ",") + ","
+        var data = Data()
+        try appendEntries(document, prefix: prefix, to: &data)
+        if data.isEmpty {
+            let row = prefix + String(repeating: ",", count: Self.header.count - 1) + "\r\n"
+            data.append(contentsOf: ExportText.replacingControlCharacters(row).utf8)
+        }
+        return data
+    }
+
+    private func appendEntries(_ document: ExportDocument, prefix: String, to data: inout Data) throws {
         for block in document.blocks {
+            try Task.checkCancellation()
             for entry in block.entries {
-                appendRows(for: entry, block: block, depth: 0, parent: "", into: &rows)
+                appendRows(for: entry, block: block, depth: 0, parent: "", prefix: prefix, into: &data)
             }
         }
-        let body = rows.map { $0.map(Self.escape).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"
-        let cleaned = ExportText.replacingControlCharacters(body)
-        var data = Data([0xEF, 0xBB, 0xBF])
-        data.append(Data(cleaned.utf8))
-        return data
     }
 
     private func appendRows(
@@ -29,9 +56,10 @@ public struct CSVExporter: DocumentExporter {
         block: MessageBlock,
         depth: Int,
         parent: String,
-        into rows: inout [[String]]
+        prefix: String,
+        into data: inout Data
     ) {
-        rows.append([
+        let fields = [
             String(block.id),
             block.kind.rawValue,
             String(block.turn),
@@ -44,9 +72,12 @@ public struct CSVExporter: DocumentExporter {
             entry.text,
             entry.output ?? "",
             entry.attributes.map { "\($0.key)=\($0.value)" }.joined(separator: "; "),
-        ])
+        ]
+        let line = prefix + fields.map(Self.escape).joined(separator: ",") + "\r\n"
+        data.append(contentsOf: ExportText.replacingControlCharacters(line).utf8)
         for child in entry.children {
-            appendRows(for: child, block: block, depth: depth + 1, parent: entry.title ?? entry.id, into: &rows)
+            appendRows(for: child, block: block, depth: depth + 1, parent: entry.title ?? entry.id,
+                       prefix: prefix, into: &data)
         }
     }
 

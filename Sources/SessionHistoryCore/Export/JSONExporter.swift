@@ -19,6 +19,8 @@ public struct JSONExporter: DocumentExporter {
         let sessionID: String
         let title: String
         let workspace: String?
+        let project: String?
+        let warnings: [String]?
         let createdAt: String?
         let updatedAt: String?
         let exportedAt: String?
@@ -33,7 +35,7 @@ public struct JSONExporter: DocumentExporter {
             case source
             case sourceName = "source_name"
             case sessionID = "session_id"
-            case title, workspace
+            case title, workspace, project, warnings
             case createdAt = "created_at"
             case updatedAt = "updated_at"
             case exportedAt = "exported_at"
@@ -51,6 +53,8 @@ public struct JSONExporter: DocumentExporter {
             sessionID = session.sessionID
             title = session.title
             workspace = session.workspace
+            project = document.batchProject
+            warnings = document.warnings.isEmpty ? nil : document.warnings
             createdAt = ExportDateFormat.iso8601(session.createdAt)
             updatedAt = ExportDateFormat.iso8601(session.updatedAt)
             exportedAt = ExportDateFormat.iso8601(document.exportedAt)

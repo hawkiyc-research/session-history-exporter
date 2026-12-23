@@ -131,8 +131,10 @@ public struct CodexSource: SessionSource {
     // MARK: - Loading
 
     public func loadTranscript(for session: SessionSummary) async throws -> Transcript {
-        guard case .codex(let threadID) = session.locator else { throw SourceError.wrongLocator }
+        try await makeBatchReader()(session)
+    }
 
+    public func makeBatchReader() throws -> TranscriptReader {
         let history = try DatabaseSnapshot(of: try database(prefix: "thread_history_"))
         let historyDB = try history.open()
         let historyColumns = try historyDB.columnNames(of: "thread_items")
@@ -145,17 +147,19 @@ public struct CodexSource: SessionSource {
         let turnColumns = try historyDB.tableNames().contains("thread_turns") ? historyDB.columnNames(of: "thread_turns") : []
         let directory = try loadThreadDirectory()
         let context = LoadContext(
-            historyPath: history.path,
+            history: history,
             agents: directory.agents,
             rollouts: CodexRolloutNames(root: root, currentPaths: directory.rolloutPaths),
             hasTurns: historyColumns.contains("turn_id")
                 && Set(["thread_id", "turn_id", "rollout_ordinal", "rollout_end_ordinal"]).isSubset(of: turnColumns),
             workerCount: parallelism.workerCount
         )
-        let parsed = try await Self.loadThread(threadID, depth: 0, context: context)
-        // Keep the snapshot files until every reader has finished.
-        withExtendedLifetime(history) {}
+        return { session in try await Self.read(session, context: context) }
+    }
 
+    private static func read(_ session: SessionSummary, context: LoadContext) async throws -> Transcript {
+        guard case .codex(let threadID) = session.locator else { throw SourceError.wrongLocator }
+        let parsed = try await loadThread(threadID, depth: 0, context: context)
         var warnings = parsed.warnings
         if parsed.entries.isEmpty {
             warnings.insert(tr("Codex 的資料庫裡沒有這段對話的內容。", "The Codex database does not contain this conversation's content."), at: 0)
@@ -167,7 +171,7 @@ public struct CodexSource: SessionSource {
     }
 
     struct LoadContext: Sendable {
-        let historyPath: String
+        let history: DatabaseSnapshot
         let agents: [String: CodexAgentInfo]
         let rollouts: CodexRolloutNames
         /// Whether `thread_turns` can tell where each turn starts and ends.
@@ -205,11 +209,12 @@ public struct CodexSource: SessionSource {
 
     static func readThread(_ threadID: String, context: LoadContext) throws -> CodexParsedThread {
         // Each reader opens its own connection; SQLite connections are not shared across tasks.
-        let db = try SQLiteDatabase(path: context.historyPath, readOnly: false)
+        let db = try context.history.open()
         var parser = CodexItemParser(agents: context.agents)
         let segments = try segments(of: threadID, in: db, context: context)
         for segment in segments.reversed() {
             try db.query(segment.sql, segment.parameters) { row in
+                try Task.checkCancellation()
                 // Ids such as "item-1" start again in every rollout.
                 let itemID = row.string(0) ?? UUID().uuidString
                 parser.consume(

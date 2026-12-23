@@ -10,6 +10,9 @@ public struct ExportDocument: Sendable {
     /// Number of rows the user selected and the total number of rows in the transcript.
     public let selectedBlockCount: Int
     public let totalBlockCount: Int
+    /// Batch metadata is omitted from the legacy single-conversation formats.
+    let batchProject: String?
+    let warnings: [String]
 
     public init(
         transcript: Transcript,
@@ -21,6 +24,8 @@ public struct ExportDocument: Sendable {
         self.options = options
         self.exportedAt = exportedAt
         self.totalBlockCount = transcript.blocks.count
+        self.batchProject = nil
+        self.warnings = []
 
         let selected = transcript.blocks.filter { selectedBlockIDs.contains($0.id) }
         self.selectedBlockCount = selected.count
@@ -29,6 +34,18 @@ public struct ExportDocument: Sendable {
             copy.entries = Self.filter(block.entries, options: options)
             return copy.entries.isEmpty ? nil : copy
         }
+    }
+
+    /// Batch output always includes every entry without filtering or clipping.
+    init(complete transcript: Transcript, format: ExportFormat, exportedAt: Date) {
+        session = transcript.session
+        blocks = transcript.blocks
+        options = ExportOptions(format: format)
+        self.exportedAt = exportedAt
+        totalBlockCount = blocks.count
+        selectedBlockCount = blocks.count
+        batchProject = session.project.name
+        warnings = transcript.warnings
     }
 
     /// Drops disabled categories (recursively for sub-agents) and applies the length cap.

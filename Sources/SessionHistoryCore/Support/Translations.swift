@@ -20,6 +20,8 @@ enum Translations {
         // MARK: Exported files
 
         "Source": .init(es: "Origen", de: "Quelle", fr: "Source", ja: "ソース", ko: "소스"),
+        "Project": .init(es: "Proyecto", de: "Projekt", fr: "Projet", ja: "プロジェクト", ko: "프로젝트"),
+        "Warning": .init(es: "Aviso", de: "Hinweis", fr: "Avertissement", ja: "注意", ko: "주의"),
         "Conversation ID": .init(es: "ID de la conversación", de: "Unterhaltungs-ID", fr: "ID de la conversation", ja: "会話ID", ko: "대화 ID"),
         "Working directory": .init(es: "Directorio de trabajo", de: "Arbeitsverzeichnis", fr: "Répertoire de travail", ja: "作業ディレクトリ", ko: "작업 디렉터리"),
         "Created": .init(es: "Fecha de creación", de: "Erstellt am", fr: "Date de création", ja: "作成日時", ko: "생성 일시"),

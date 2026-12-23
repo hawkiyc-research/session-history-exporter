@@ -1,5 +1,7 @@
 import Foundation
 
+public typealias TranscriptReader = @Sendable (SessionSummary) async throws -> Transcript
+
 /// A local tool whose conversations can be listed and loaded.
 public protocol SessionSource: Sendable {
     var kind: SourceKind { get }
@@ -9,6 +11,14 @@ public protocol SessionSource: Sendable {
     func listSessions() async throws -> [SessionSummary]
     /// Full content of one conversation.
     func loadTranscript(for session: SessionSummary) async throws -> Transcript
+    /// Share immutable metadata or a snapshot across all readers of one export.
+    func makeBatchReader() throws -> TranscriptReader
+}
+
+public extension SessionSource {
+    func makeBatchReader() throws -> TranscriptReader {
+        { session in try await loadTranscript(for: session) }
+    }
 }
 
 public enum SourceError: Error, LocalizedError {

@@ -75,6 +75,9 @@ enum ExportLabels {
             (tr("來源", "Source"), session.source.displayName),
             (tr("對話 ID", "Conversation ID"), session.sessionID),
         ]
+        if let project = document.batchProject {
+            rows.append((tr("專案", "Project"), project))
+        }
         if let workspace = session.workspace, !workspace.isEmpty {
             rows.append((tr("工作目錄", "Working directory"), workspace))
         }
@@ -83,6 +86,7 @@ enum ExportLabels {
         rows.append((tr("匯出時間", "Exported"), ExportDateFormat.display(document.exportedAt)))
         rows.append((tr("匯出範圍", "Range"), tr("已選 \(document.selectedBlockCount) / \(document.totalBlockCount) 則", "\(document.selectedBlockCount) of \(document.totalBlockCount) selected")))
         rows.append((tr("包含內容", "Included content"), document.options.includedCategoryNames.joined(separator: tr("、", ", "))))
+        for warning in document.warnings { rows.append((tr("注意事項", "Warning"), warning)) }
         return rows
     }
 }
