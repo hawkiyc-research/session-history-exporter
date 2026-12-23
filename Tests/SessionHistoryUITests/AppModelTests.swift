@@ -124,6 +124,23 @@ private actor TestSource: SessionSource {
         }
     }
 
+    @Test(arguments: SourceKind.allCases)
+    func headlessStaysLastAndKeepsNewestFirst(_ kind: SourceKind) {
+        // The second row belongs to a real project that happens to be named "headless".
+        let sessions = [nil, "/work/headless", "/work/Other", nil].enumerated().map { i, folder in
+            SessionSummary(source: kind, sessionID: "\(i)", title: "Title \(i)", workspace: folder,
+                           lastMessageAt: Date(timeIntervalSince1970: 40 - Double(i)),
+                           locator: .codex(threadID: "\(i)"))
+        }
+        func visible(_ query: String) -> [[String]] {
+            SessionGroup.groups(in: sessions, query: query).map { $0.visible.map(\.sessionID) }
+        }
+        #expect(visible("") == [["1"], ["2"], ["0", "3"]])
+        #expect(visible("headless") == [["1"], ["0", "3"]])
+        #expect(visible("Title 3") == [["3"]])
+        #expect(visible("Other") == [["2"]])
+    }
+
     @Test func lastMessageOrdersProjectsAndSessionsAfterRefreshAndArchiveChanges() async throws {
         try await withModel { model, source, _ in
             // Project 0 has the oldest message and the newest (archived) one.
@@ -139,7 +156,7 @@ private actor TestSource: SessionSource {
             model.setApp(.codex, checked: true)
             #expect(model.selectedSessions.map(\.sessionID) == ["2", "1", "3", "0"])
             model.showArchived = false
-            #expect(order(model.visibleGroups) == [["1"], ["3"], ["0"]])
+            #expect(order(model.visibleGroups) == [["1"], ["0"], ["3"]])
             await source.setMessageTime(50, at: 0)
             await model.refresh(automatic: true)
             #expect(order(model.visibleGroups) == [["0"], ["1"], ["3"]])

@@ -8,8 +8,8 @@ struct SessionGroup: Identifiable {
     var sessions: [SessionSummary] = []
     var visible: [SessionSummary] = []
 
-    /// Sessions arrive most recent first. Preserve that order both within each
-    /// group and between projects, using the project's latest message.
+    /// Sessions for one source arrive newest first. The first session in each
+    /// project determines its position, except for the final headless group.
     static func groups(in sessions: [SessionSummary], query: String) -> [Self] {
         var groups: [Self] = []
         var indices: [SessionProject.ID: Int] = [:]
@@ -26,6 +26,12 @@ struct SessionGroup: Identifiable {
                 || (session.workspace ?? "").localizedCaseInsensitiveContains(query) {
                 groups[index].visible.append(session)
             }
+        }
+        // A real project can also be named "headless". Move only the reserved group.
+        if let source = sessions.first?.source,
+           let index = indices[SessionProject.headless(source).id], index < groups.count - 1 {
+            let headless = groups.remove(at: index)
+            groups.append(headless)
         }
         return groups.filter { !$0.visible.isEmpty }
     }

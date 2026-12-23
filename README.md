@@ -145,7 +145,7 @@ scripts/build_app.sh --install
    - 在「設定⋯」（⌘,）的「語言」下方，可切換「對話」裡的「顯示已封存的對話」。預設開啟，重新開啟 app 時會保留上次的選擇。
    - **開啟時，勾選整個 app 或專案會包含已封存的對話。關閉時，清單和匯出都會排除已封存的對話。** 已勾選的整個 app 或專案也會隨設定調整。正在進行的匯出會沿用開始時的選取範圍。
 2. **中欄找專案。** 點專案名稱可展開或收合。第一次開啟時全部收合，之後各 app 會分別記住展開的專案，包含 `headless`。
-   - **最新訊息排在最上面。** 每段對話以最後一則使用者訊息或助理回覆的時間排序。專案以組內最新的訊息排序，隱藏封存對話後會重新計算。若本機紀錄缺少訊息時間，會依序採用最後活動時間、建立時間。
+   - **`headless` 固定排在最後。** 其餘專案依組內最新訊息由新到舊排列。所有群組（包含 `headless`）內的對話都依最後一則使用者訊息或助理回覆的時間由新到舊排列。隱藏封存對話後會重新計算排序。若本機紀錄缺少訊息時間，會依序採用最後活動時間、建立時間。
    - 有專案指派時優先採用來源提供的名稱，其餘依工作目錄分組。同名的不同目錄分開顯示，將指標停在專案名稱上可查看路徑。無工作目錄及可辨識的 Claude、Codex 自動暫存目錄歸入 `headless`。
    - 搜尋對話名稱、專案或路徑會暫時展開符合的群組。清除搜尋就會恢復原來的收合狀態。
 3. **勾選匯出範圍。** 點對話名稱只開啟該段，使用前方的方框可複選。勾選專案會選取該組的所有對話。上層方框的橫線代表只選取部分對話。
@@ -441,7 +441,7 @@ The labels below are those of the English interface (see [Interface language](#i
    - Open Settings… (⌘,) and look under Conversations, just below Language. **Show archived conversations** is on by default. The app remembers your choice across launches.
    - **When on, selecting an entire app or project includes archived conversations. When off, the list and exports exclude them.** Changing the setting also updates whole apps and projects already selected. An export in progress keeps the selection it started with.
 2. **Find a project in the middle column.** Click a project name to expand or collapse it. All projects start collapsed. The app then remembers which projects you expanded for each source, including `headless`.
-   - **Newest messages come first.** Conversations are ordered by the time of the last user message or assistant reply. Each project takes the time of its newest message. Hiding archived conversations removes them from this calculation. If message timestamps are unavailable, the app uses the last activity time, then the creation time.
+   - **The `headless` group always appears last.** Other projects appear in order of their latest message, newest first. Within every group, including `headless`, conversations appear newest first by the time of the last user message or assistant reply. Hiding archived conversations removes them from this calculation. If message timestamps are unavailable, the app uses the last activity time, then the creation time.
    - The app uses project assignments and names from the source when available. Otherwise, it groups conversations by working directory. Folders with the same name stay separate. Hover over a name to see its path. Conversations with no working directory or a recognized temporary Claude or Codex workspace appear under `headless`.
    - Searching by conversation name, project or path temporarily expands matching groups. Clear the search to restore the previous view.
 3. **Choose what to export.** Click a conversation name to open it on its own. Use the checkboxes to select several conversations or whole projects. A dash in a checkbox indicates a partial selection.

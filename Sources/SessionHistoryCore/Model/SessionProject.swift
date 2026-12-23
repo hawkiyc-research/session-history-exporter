@@ -13,7 +13,7 @@ public struct SessionProject: Identifiable, Hashable, Sendable {
         self.path = path
     }
 
-    static func headless(_ source: SourceKind) -> Self {
+    package static func headless(_ source: SourceKind) -> Self {
         Self(source: source, key: "headless", name: "headless", path: nil)
     }
 
