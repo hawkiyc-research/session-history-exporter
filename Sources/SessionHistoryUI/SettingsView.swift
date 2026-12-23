@@ -8,6 +8,7 @@ public struct SettingsView: View {
     @State private var problem: String?
     // @Bindable gives `$languageSettings.preference` for the picker.
     @Bindable private var languageSettings = LanguageSettings.shared
+    @AppStorage(AppModel.showArchivedKey) private var showArchived = true
 
     public init() {}
 
@@ -34,6 +35,26 @@ public struct SettingsView: View {
                 }
             } header: {
                 Text(tr("語言", "Language"))
+            }
+
+            Section {
+                Toggle(isOn: $showArchived) {
+                    HStack {
+                        Text(tr("顯示已封存的對話", "Show archived conversations"))
+                        Spacer()
+                        Text(showArchived ? tr("已開啟", "On") : tr("已關閉", "Off"))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .toggleStyle(.switch)
+                Text(tr("關閉後，已封存的對話會從清單隱藏，勾選整個 App 或專案時也不會匯出。",
+                        "When off, archived conversations are hidden and excluded from app and project exports."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } header: {
+                Text(tr("對話", "Conversations"))
             }
 
             Section {

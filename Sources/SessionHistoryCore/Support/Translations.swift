@@ -404,13 +404,6 @@ enum Translations {
         "Sources": .init(es: "Orígenes", de: "Quellen", fr: "Sources", ja: "ソース", ko: "소스"),
         "Conversations": .init(es: "Conversaciones", de: "Unterhaltungen", fr: "Conversations", ja: "会話", ko: "대화"),
         "Search names or folders": .init(es: "Buscar nombres o carpetas", de: "Namen oder Ordner suchen", fr: "Rechercher un nom ou un dossier", ja: "名前またはフォルダを検索", ko: "이름 또는 폴더 검색"),
-        "Show Archived": .init(es: "Mostrar archivadas", de: "Archivierte anzeigen", fr: "Afficher les archives", ja: "アーカイブ済みを表示", ko: "보관된 대화 표시"),
-        "Show or hide archived conversations": .init(
-            es: "Mostrar u ocultar las conversaciones archivadas",
-            de: "Archivierte Unterhaltungen ein- oder ausblenden",
-            fr: "Afficher ou masquer les conversations archivées",
-            ja: "アーカイブ済みの会話を表示または非表示",
-            ko: "보관된 대화 표시 또는 숨기기"),
         "Archived": .init(es: "Archivada", de: "Archiviert", fr: "Archivée", ja: "アーカイブ済み", ko: "보관됨"),
         "Refresh": .init(es: "Actualizar", de: "Aktualisieren", fr: "Actualiser", ja: "再読み込み", ko: "새로 고침"),
         "Reload the conversation list and the open conversation (⌘R)": .init(
@@ -443,6 +436,12 @@ enum Translations {
             fr: "Sélectionner toutes les conversations de {1}, y compris celles archivées ou masquées par les filtres",
             ja: "アーカイブ済みやフィルタで非表示の会話を含め、{1} のすべての会話を選択",
             ko: "보관된 대화와 필터로 숨겨진 대화를 포함하여 {1}의 모든 대화 선택"),
+        "Select all unarchived conversations in {1}, including those hidden by search": .init(
+            es: "Seleccionar todas las conversaciones sin archivar de {1}, incluidas las ocultas por la búsqueda",
+            de: "Alle nicht archivierten Unterhaltungen in {1} auswählen, auch die durch die Suche ausgeblendeten",
+            fr: "Sélectionner toutes les conversations non archivées de {1}, y compris celles masquées par la recherche",
+            ja: "検索で非表示の会話も含め、{1} でアーカイブされていない会話をすべて選択",
+            ko: "검색으로 숨겨진 대화를 포함하여 {1}에서 보관되지 않은 모든 대화 선택"),
         "Open just this conversation. Use checkboxes to select multiple conversations.": .init(
             es: "Abrir solo esta conversación. Usa las casillas para seleccionar varias.",
             de: "Nur diese Unterhaltung öffnen. Mit den Kontrollkästchen kannst du mehrere auswählen.",
@@ -536,6 +535,20 @@ enum Translations {
             fr: "La barre des menus, les titres des fenêtres et les autres textes fournis par macOS s’afficheront dans cette langue à la réouverture de l’app\u{A0}: {1}.",
             ja: "メニューバーやウインドウのタイトルなどmacOSが表示するテキストは、アプリを開き直すと{1}に切り替わります。",
             ko: "메뉴 막대와 윈도우 제목 등 macOS가 제공하는 텍스트는 앱을 다시 열면 이 언어로 표시됩니다: {1}."),
+        "Show archived conversations": .init(
+            es: "Mostrar conversaciones archivadas",
+            de: "Archivierte Unterhaltungen anzeigen",
+            fr: "Afficher les conversations archivées",
+            ja: "アーカイブ済みの会話を表示",
+            ko: "보관된 대화 표시"),
+        "On": .init(es: "Activado", de: "Ein", fr: "Activé", ja: "オン", ko: "켬"),
+        "Off": .init(es: "Desactivado", de: "Aus", fr: "Désactivé", ja: "オフ", ko: "끔"),
+        "When off, archived conversations are hidden and excluded from app and project exports.": .init(
+            es: "Al desactivar esta opción, las conversaciones archivadas se ocultan y se excluyen al exportar una app o un proyecto.",
+            de: "Ist diese Option deaktiviert, werden archivierte Unterhaltungen ausgeblendet und beim Export einer App oder eines Projekts ausgelassen.",
+            fr: "Si cette option est désactivée, les conversations archivées sont masquées et exclues de l’export d’une app ou d’un projet.",
+            ja: "オフにすると、アーカイブ済みの会話は非表示になり、アプリやプロジェクト全体の書き出しから除外されます。",
+            ko: "이 옵션을 끄면 보관된 대화가 숨겨지고 앱이나 프로젝트 전체를 내보낼 때 제외됩니다."),
         "App Icon": .init(es: "Icono de la app", de: "App-Symbol", fr: "Icône de l’app", ja: "アプリアイコン", ko: "앱 아이콘"),
         "Default": .init(es: "Predeterminado", de: "Standard", fr: "Par défaut", ja: "デフォルト", ko: "기본"),
         "The Dock updates right away; Finder and Launchpad may take a moment. Choose “{1}” to restore the built-in icon.": .init(

@@ -10,7 +10,7 @@ struct SessionGroup: Identifiable {
 
     /// Sessions arrive most recent first. Preserve that order both within each
     /// group and between projects, using the project's most recent activity.
-    static func groups(in sessions: [SessionSummary], query: String, showArchived: Bool) -> [Self] {
+    static func groups(in sessions: [SessionSummary], query: String) -> [Self] {
         var groups: [Self] = []
         var indices: [SessionProject.ID: Int] = [:]
         for session in sessions {
@@ -21,7 +21,6 @@ struct SessionGroup: Identifiable {
                 groups.append(Self(project: project))
             }
             groups[index].sessions.append(session)
-            guard showArchived || !session.isArchived else { continue }
             if query.isEmpty || project.name.localizedCaseInsensitiveContains(query)
                 || session.title.localizedCaseInsensitiveContains(query)
                 || (session.workspace ?? "").localizedCaseInsensitiveContains(query) {

@@ -141,12 +141,14 @@ scripts/build_app.sh --install
 
 ### 使用方式
 
-1. **左欄選一個來源。** 點 app 名稱可瀏覽，勾選名稱前的方框會選取該 app 全部對話。右邊數字是對話總數。切換 app 會清除上一個來源的勾選。
+1. **左欄選一個來源。** 點 app 名稱可瀏覽，勾選名稱前的方框可全選。右邊數字是依封存設定可選取的對話總數。切換 app 會清除上一個來源的勾選。
+   - 在「設定⋯」（⌘,）的「語言」下方，可切換「對話」裡的「顯示已封存的對話」。預設開啟，重新開啟 app 時會保留上次的選擇。
+   - **開啟時，勾選整個 app 或專案會包含已封存的對話。關閉時，清單和匯出都會排除已封存的對話。** 已勾選的整個 app 或專案也會隨設定調整。正在進行的匯出會沿用開始時的選取範圍。
 2. **中欄找專案。** 點專案名稱可展開或收合。第一次開啟時全部收合，之後各 app 會分別記住展開的專案，包含 `headless`。專案和組內對話都依最近活動排序。
    - 有專案指派時優先採用來源提供的名稱，其餘依工作目錄分組。同名的不同目錄分開顯示，將指標停在專案名稱上可查看路徑。無工作目錄及可辨識的 Claude、Codex 自動暫存目錄歸入 `headless`。
-   - 搜尋對話名稱、專案或路徑會暫時展開符合的群組。清除搜尋就會恢復原來的收合狀態。工具列的「顯示已封存」可切換封存對話的顯示。
+   - 搜尋對話名稱、專案或路徑會暫時展開符合的群組。清除搜尋就會恢復原來的收合狀態。
 3. **勾選匯出範圍。** 點對話名稱只開啟該段，使用前方的方框可複選。勾選專案會選取該組的所有對話。上層方框的橫線代表只選取部分對話。
-   - **勾選整個 app 或專案會包含已封存及搜尋隱藏的對話。** 收合群組不會取消勾選。
+   - 搜尋只影響畫面。勾選整個 app 或專案時也會選取搜尋隱藏且符合封存設定的對話。收合群組不會取消勾選。
    - **只選一段**時，右欄可逐則勾選問題和回答，並用「內容選項」選擇附加內容及工具輸出長度上限。
    - **選取兩段以上**時，右欄列出即將匯出的對話。每段會包含本機可讀取的全部問答和附加內容，不限長度。取消勾選至只剩一段，原有的內容選項就會恢復。
 4. **選擇格式並按「匯出…」**（⌘E），選擇存檔位置。批次匯出依右欄順序寫入同一個檔案，可在完成前取消。完成後按「在 Finder 中顯示」即可找到檔案。
@@ -434,12 +436,14 @@ An app you build from source on your own Mac opens without this warning.
 
 The labels below are those of the English interface (see [Interface language](#interface-language)).
 
-1. **Pick one source in the left column.** Click the app name to browse or check the box beside it to select all its conversations. The number shows the total conversation count. Switching sources clears the previous selection.
+1. **Pick one source in the left column.** Click the app name to browse or check the box beside it to select all conversations allowed by the archive setting. The number shows how many you can select. Switching sources clears the previous selection.
+   - Open Settings… (⌘,) and look under Conversations, just below Language. **Show archived conversations** is on by default. The app remembers your choice across launches.
+   - **When on, selecting an entire app or project includes archived conversations. When off, the list and exports exclude them.** Changing the setting also updates whole apps and projects already selected. An export in progress keeps the selection it started with.
 2. **Find a project in the middle column.** Click a project name to expand or collapse it. All projects start collapsed. The app then remembers which projects you expanded for each source, including `headless`. Projects and the conversations in each project appear in order of most recent activity.
    - The app uses project assignments and names from the source when available. Otherwise, it groups conversations by working directory. Folders with the same name stay separate. Hover over a name to see its path. Conversations with no working directory or a recognized temporary Claude or Codex workspace appear under `headless`.
-   - Searching by conversation name, project or path temporarily expands matching groups. Clear the search to restore the previous view. The Show Archived toolbar toggle shows or hides archived conversations.
+   - Searching by conversation name, project or path temporarily expands matching groups. Clear the search to restore the previous view.
 3. **Choose what to export.** Click a conversation name to open it on its own. Use the checkboxes to select several conversations or whole projects. A dash in a checkbox indicates a partial selection.
-   - **Checking an app or project includes archived conversations and those hidden by search.** Collapsing a group preserves your selection.
+   - Searching only changes the view. Selecting an app or project also includes conversations hidden by search if the archive setting allows them. Collapsing a group preserves your selection.
    - **With one conversation selected**, check individual questions and answers on the right. Use Content to choose details and limit tool output.
    - **With two or more conversations selected**, the right column lists the conversations to export. Each includes all locally available questions, answers and details with no length cap. Returning to one conversation restores your content options.
 4. **Choose a format and click Export…** (⌘E), then choose where to save. A batch goes into one file in the order shown on the right. You can cancel before it finishes. Click Show in Finder to reveal the saved file.

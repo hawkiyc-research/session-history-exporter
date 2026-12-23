@@ -6,6 +6,7 @@ import SessionHistoryCore
 public struct RootView: View {
     // @State owns the model for the lifetime of the window.
     @State private var model = AppModel()
+    @AppStorage(AppModel.showArchivedKey) private var showArchived = true
 
     public init() {}
 
@@ -31,6 +32,10 @@ public struct RootView: View {
         }
         // Makes the model available to every child view via @Environment(AppModel.self).
         .environment(model)
+        // A running export keeps the selection confirmed in its save panel.
+        .onChange(of: model.isExporting ? nil : showArchived, initial: true) { _, value in
+            if let value { model.showArchived = value }
+        }
         .onChange(of: model.options) {
             model.saveOptions()
         }
@@ -86,6 +91,7 @@ struct SourceSidebar: View {
 /// Two representative values suffice for SwiftUI's native mixed checkbox.
 /// Updating the whole scope once avoids a UI mutation per conversation.
 struct ScopeCheckbox: View {
+    @Environment(AppModel.self) private var model
     let state: CheckState
     let name: String
     let setChecked: (Bool) -> Void
@@ -93,8 +99,11 @@ struct ScopeCheckbox: View {
     var body: some View {
         let value = Binding(get: { state == .on }, set: { setChecked(state == .mixed || $0) })
         let bindings = state == .mixed ? [value, .constant(true)] : [value]
-        let label = tr("選取「\(name)」的所有對話，包含已封存及篩選隱藏的對話",
-                       "Select all conversations in \(name), including archived and filtered conversations")
+        let label = model.showArchived
+            ? tr("選取「\(name)」的所有對話，包含已封存及篩選隱藏的對話",
+                 "Select all conversations in \(name), including archived and filtered conversations")
+            : tr("選取「\(name)」的所有未封存對話，包含搜尋隱藏的對話",
+                 "Select all unarchived conversations in \(name), including those hidden by search")
         Toggle(sources: bindings, isOn: \.self) {
             Text(label)
         }

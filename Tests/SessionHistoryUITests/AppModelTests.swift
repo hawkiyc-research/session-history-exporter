@@ -20,6 +20,7 @@ private actor TestSource: SessionSource {
     func listSessions() async throws -> [SessionSummary] { sessions }
     func addReply() { addedReply = true }
     func removeFirst() { sessions.removeFirst() }
+    func archiveFirst() { sessions[0].isArchived = true }
 
     func loadTranscript(for session: SessionSummary) async throws -> Transcript {
         var entries = [
@@ -76,29 +77,96 @@ private actor TestSource: SessionSource {
         }
     }
 
-    @Test func parentCheckboxesIncludeHiddenChildrenAndReflectPartialSelection() async throws {
+    @Test func parentCheckboxesIncludeSearchMatchesAndOtherEligibleChildren() async throws {
         try await withModel { model, _, _ in
-            model.showArchived = false
+            #expect(model.showArchived)
             model.searchText = "Title 0"
             let group = try #require(model.visibleGroups.first)
             #expect(group.visible.count == 1)
             model.setSessions(group.visible, checked: true)
             #expect(CheckState(group.sessions, checked: model.checkedSessionIDs) == .mixed)
             #expect(model.appCheckState(.codex) == .mixed)
-            model.setSessions(group.sessions, checked: true)
+            model.setProject(group, checked: true)
             #expect(CheckState(group.sessions, checked: model.checkedSessionIDs) == .on)
             #expect(model.isBatch && model.canExport && model.selectedSession == nil)
             #expect(model.selectedSessions.map(\.sessionID) == ["0", "2"])
             model.searchText = "headless"
             let other = try #require(model.visibleGroups.first)
-            model.setSessions(other.sessions, checked: true)
+            model.setProject(other, checked: true)
             #expect(model.selectedSessions.map(\.sessionID) == ["0", "2", "3"])
-            model.setSessions(group.sessions, checked: false)
+            model.setProject(group, checked: false)
             #expect(model.selectedSession?.sessionID == "3")
             model.setApp(.codex, checked: true)
             #expect(model.selectedSessions.count == 4 && model.appCheckState(.codex) == .on)
             model.setApp(.codex, checked: false)
             #expect(model.selectedSessions.isEmpty && !model.canExport)
+        }
+    }
+
+    @Test func archivePreferenceControlsAppAndProjectFiles() async throws {
+        try await withModel { model, _, _ in
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: file) }
+            model.options.format = .json
+            @MainActor func exportedIDs() async throws -> [String] {
+                if !model.isBatch { await model.loadSelectedTranscript() }
+                await model.export(to: file)
+                #expect(model.exportResult == .success(file, warnings: 0))
+                let json = try JSONSerialization.jsonObject(with: Data(contentsOf: file))
+                if let group = json as? [[String: Any]] { return group.compactMap { $0["session_id"] as? String } }
+                return [try #require((json as? [String: Any])?["session_id"] as? String)]
+            }
+            model.searchText = "Title 0"
+            model.showArchived = false
+            let group = try #require(model.visibleGroups.first)
+            #expect(group.sessions.map(\.sessionID) == ["0"])
+            #expect(model.sessionCount(for: .codex) == 3)
+            model.setProject(group, checked: true)
+            #expect(try await exportedIDs() == ["0"])
+            model.showArchived = true
+            #expect(try await exportedIDs() == ["0", "2"])
+            model.showArchived = false
+            #expect(model.transcript == nil && model.selectedSession?.sessionID == "0")
+            #expect(try await exportedIDs() == ["0"])
+            model.setApp(.codex, checked: true)
+            #expect(model.appCheckState(.codex) == .on)
+            #expect(try await exportedIDs() == ["0", "1", "3"])
+            model.showArchived = true
+            #expect(model.appCheckState(.codex) == .on)
+            #expect(try await exportedIDs() == ["0", "1", "2", "3"])
+            model.showArchived = false
+            #expect(try await exportedIDs() == ["0", "1", "3"])
+        }
+    }
+
+    @Test func hiddenArchivesCannotRemainSelectedOrReturnAfterAnIndividualCheck() async throws {
+        try await withModel { model, source, _ in
+            let group = model.visibleGroups[0]
+            let archived = group.sessions[1]
+            model.openSession(archived)
+            await model.loadSelectedTranscript()
+            #expect(model.canExport)
+            model.showArchived = false
+            model.openSession(archived)
+            model.setSessions([archived], checked: true)
+            #expect(model.checkedSessionIDs.isEmpty && !model.canExport && model.transcript == nil)
+            model.openSession(group.sessions[0])
+            await model.loadSelectedTranscript()
+            model.apply(.questions)
+            model.showArchived = true
+            #expect(model.selectedSession?.sessionID == "0" && model.selectedBlockIDs == [0])
+            #expect(CheckState(group.sessions, checked: model.checkedSessionIDs) == .mixed)
+
+            model.showArchived = false
+            await source.archiveFirst()
+            await model.refresh()
+            #expect(model.checkedSessionIDs.isEmpty && !model.canExport)
+            #expect(!model.visibleGroups.contains { $0.id == group.id })
+            model.setApp(.claudeCode, checked: true)
+            await model.loadSessionsForSelectedSource()
+            #expect(model.selectedSessions.map(\.sessionID) == ["0", "1", "3"])
+            #expect(model.sessionCount(for: .codex) == 2)
+            #expect(model.sessionCount(for: .claudeCode) == 3)
         }
     }
 

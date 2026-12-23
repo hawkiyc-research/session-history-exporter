@@ -45,6 +45,7 @@ final class AppModel {
     private static let optionsKey = "exportOptions"
     private static let sourceKey = "selectedSource"
     private static let expansionKey = "expandedSessionProjects"
+    static let showArchivedKey = "showArchived"
 
     var selectedSource: SourceKind? {
         didSet {
@@ -66,12 +67,25 @@ final class AppModel {
         }
     }
     private var checkAllWhenLoaded = false
+    // Only explicit parent checks should grow when archives become visible.
+    // Opening the only visible conversation in a project is still a single selection.
+    private var wholeProjects: Set<SessionProject.ID> = []
     private var expandedProjects: Set<SessionProject.ID>
     private var collapsedSearchResults: Set<SessionProject.ID> = []
     var searchText = "" {
         didSet { if searchText != oldValue { collapsedSearchResults = [] } }
     }
-    var showArchived = true
+    var showArchived = true {
+        didSet {
+            guard showArchived != oldValue, let sessions = sessionState.value else { return }
+            if showArchived {
+                let restored = sessions.filter { $0.isArchived && wholeProjects.contains($0.project.id) }
+                checkedSessionIDs.formUnion(restored.map(\.id))
+            } else {
+                checkedSessionIDs.formIntersection(sessions.map(\.id))
+            }
+        }
+    }
     private(set) var isRefreshing = false
 
     private(set) var transcriptState: LoadState<Transcript> = .idle
@@ -104,18 +118,26 @@ final class AppModel {
 
     // MARK: - Sessions
 
+    /// Apply the archive preference before grouping, counting or selecting.
+    /// Keep the unfiltered source cache so switching the preference needs no I/O.
+    private func state(for kind: SourceKind) -> LoadState<[SessionSummary]> {
+        let state = sessionStates[kind] ?? .idle
+        guard !showArchived, let sessions = state.value else { return state }
+        return .loaded(sessions.filter { !$0.isArchived })
+    }
+
     var sessionState: LoadState<[SessionSummary]> {
-        selectedSource.flatMap { sessionStates[$0] } ?? .idle
+        selectedSource.map { state(for: $0) } ?? .idle
     }
 
     func sessionCount(for kind: SourceKind) -> Int? {
-        sessionStates[kind]?.value?.count
+        state(for: kind).value?.count
     }
 
     private var query: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var visibleGroups: [SessionGroup] {
-        SessionGroup.groups(in: sessionState.value ?? [], query: query, showArchived: showArchived)
+        SessionGroup.groups(in: sessionState.value ?? [], query: query)
     }
 
     func isExpanded(_ project: SessionProject) -> Bool {
@@ -154,17 +176,28 @@ final class AppModel {
     /// an unread source after loading unless the user has already switched away.
     func setApp(_ kind: SourceKind, checked: Bool) {
         selectedSource = kind
-        checkAllWhenLoaded = checked && sessionState.value == nil
-        checkedSessionIDs = checked ? Set((sessionState.value ?? []).map(\.id)) : []
+        let sessions = sessionState.value
+        checkAllWhenLoaded = checked && sessions == nil
+        wholeProjects = checked ? Set((sessionStates[kind]?.value ?? []).map { $0.project.id }) : []
+        checkedSessionIDs = checked ? Set((sessions ?? []).map(\.id)) : []
     }
 
     func clearSessionSelection() {
         checkAllWhenLoaded = false
+        wholeProjects.removeAll()
         checkedSessionIDs = []
     }
 
+    func setProject(_ group: SessionGroup, checked: Bool) {
+        guard group.sessions.first?.source == selectedSource else { return }
+        setSessions(group.sessions, checked: checked)
+        if checked { wholeProjects.insert(group.id) }
+    }
+
     func setSessions(_ sessions: [SessionSummary], checked: Bool) {
-        let ids = sessions.lazy.filter { [selectedSource] in $0.source == selectedSource }.map(\.id)
+        let candidates = sessions.filter { $0.source == selectedSource && (showArchived || !$0.isArchived) }
+        wholeProjects.subtract(candidates.map { $0.project.id })
+        let ids = candidates.map(\.id)
         if checked { checkedSessionIDs.formUnion(ids) }
         else { checkedSessionIDs.subtract(ids) }
     }
@@ -172,7 +205,8 @@ final class AppModel {
     /// A title click preserves one-click browsing. Use the adjacent checkboxes
     /// to add or remove conversations without replacing the selection.
     func openSession(_ session: SessionSummary) {
-        guard session.source == selectedSource else { return }
+        guard session.source == selectedSource, showArchived || !session.isArchived else { return }
+        wholeProjects.removeAll()
         checkedSessionIDs = [session.id]
     }
 
@@ -183,7 +217,14 @@ final class AppModel {
             setApp(kind, checked: true)
         } else {
             // Refresh never silently adds new conversations to the export.
-            checkedSessionIDs.formIntersection(sessions.map(\.id))
+            let available = sessionState.value ?? []
+            checkedSessionIDs.formIntersection(available.map(\.id))
+            if !wholeProjects.isEmpty {
+                wholeProjects.formIntersection(sessions.map { $0.project.id })
+                for session in available where !checkedSessionIDs.contains(session.id) {
+                    wholeProjects.remove(session.project.id)
+                }
+            }
         }
     }
 

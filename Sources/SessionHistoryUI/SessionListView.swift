@@ -11,11 +11,7 @@ struct SessionListView: View {
             .navigationTitle(model.selectedSource?.displayName ?? tr("對話", "Conversations"))
             .searchable(text: $model.searchText, prompt: tr("搜尋名稱或目錄", "Search names or folders"))
             .toolbar {
-                ToolbarItemGroup {
-                    Toggle(isOn: $model.showArchived) {
-                        Label(tr("顯示已封存", "Show Archived"), systemImage: "archivebox")
-                    }
-                    .help(tr("顯示或隱藏已封存的對話", "Show or hide archived conversations"))
+                ToolbarItem {
                     Button {
                         Task { await model.refresh() }
                     } label: {
@@ -87,7 +83,7 @@ private struct ProjectRow: View {
         HStack(spacing: 8) {
             ScopeCheckbox(state: CheckState(group.sessions, checked: model.checkedSessionIDs),
                           name: group.project.name) { checked in
-                model.setSessions(group.sessions, checked: checked)
+                model.setProject(group, checked: checked)
             }
             Button {
                 model.toggleProject(group.project)
