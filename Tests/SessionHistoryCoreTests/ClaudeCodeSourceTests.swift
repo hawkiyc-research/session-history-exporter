@@ -99,6 +99,7 @@ final class ClaudeFixture {
 
         let desktop = try #require(sessions.first)
         #expect(desktop.title == "桌面標題")
+        #expect(desktop.lastMessageAt == TextHelpers.parseISODate("2026-12-01T10:00:00Z"))
         #expect(desktop.workspace == "/tmp/proj")
         #expect(desktop.detail == "Claude 桌面版 · claude-test · 子代理 1 個")
         if case .claudeCode(let paths, let forkPoints) = desktop.locator {
@@ -110,12 +111,34 @@ final class ClaudeFixture {
 
         let renamed = try #require(sessions.first { $0.sessionID == "cli" })
         #expect(renamed.title == "自訂標題")
+        #expect(renamed.listDate == TextHelpers.parseISODate("2026-11-01T08:00:00Z"))
         #expect(renamed.detail == "Claude Code CLI")
         #expect(renamed.workspace == "/tmp/cli")
 
         let untitled = try #require(sessions.first { $0.sessionID == "cli2" })
         #expect(untitled.title == "幫我寫測試")
         #expect(!sessions.contains { $0.sessionID == "empty" })
+    }
+
+    @Test func lastMessageSkipsBookkeepingSubagentsAndRewoundAnswers() async throws {
+        let fixture = try ClaudeFixture()
+        let file = fixture.project.appendingPathComponent("s2.jsonl")
+        let earlier = fixture.project.appendingPathComponent("s1.jsonl")
+        let reply = #"{"type":"assistant","uuid":"a2","timestamp":"2026-12-01T10:01:00Z","message":{"content":[{"type":"text","text":"ok"}]}}"#
+        let other = #"{"type":"user","uuid":"later","timestamp":"2026-12-02T10:00:00Z","message":{"content":"ignored"}}"#
+        try Data((reply + "\n" + other).utf8).write(to: earlier)
+        let lines = [
+            #"{"type":"user","uuid":"child","isSidechain":true,"timestamp":"2026-12-03T10:00:00Z","message":{"content":"side"}}"#,
+            #"{"type":"user","uuid":"tool","timestamp":"2026-12-04T10:00:00Z","message":{"content":[{"type":"tool_result","content":"ok"}]}}"#,
+            #"{"type":"custom-title","customTitle":"\#(String(repeating: "t", count: 600_000))"}"#,
+        ]
+        try Data(lines.joined(separator: "\n").utf8).write(to: file)
+        let sessions = try await fixture.source.listSessions()
+        let desktop = try #require(sessions.first { $0.sessionID == "local_desk" })
+        #expect(desktop.lastMessageAt == TextHelpers.parseISODate("2026-12-01T10:01:00Z"))
+        let latest = #"{"type":"assistant","timestamp":"2026-12-05T10:00:00Z","message":{"content":[{"type":"text","text":"\#(String(repeating: "x", count: 131_072))"}]}}"#
+        try Data(([other, latest] + lines).joined(separator: "\n").utf8).write(to: file)
+        #expect(try ClaudeCodeSource.lastMessageDate(for: desktop) == TextHelpers.parseISODate("2026-12-05T10:00:00Z"))
     }
 
     @Test func rebuildsConversationAcrossFiles() async throws {

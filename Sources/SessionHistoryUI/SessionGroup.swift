@@ -9,7 +9,7 @@ struct SessionGroup: Identifiable {
     var visible: [SessionSummary] = []
 
     /// Sessions arrive most recent first. Preserve that order both within each
-    /// group and between projects, using the project's most recent activity.
+    /// group and between projects, using the project's latest message.
     static func groups(in sessions: [SessionSummary], query: String) -> [Self] {
         var groups: [Self] = []
         var indices: [SessionProject.ID: Int] = [:]

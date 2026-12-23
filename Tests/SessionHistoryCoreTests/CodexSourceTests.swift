@@ -78,6 +78,8 @@ final class CodexFixture {
         let sessions = try await fixture.source.listSessions()
         #expect(sessions.map(\.sessionID) == ["main", "old"])
         #expect(sessions[0].title == "主對話名稱")
+        #expect(sessions[0].lastMessageAt == Date(milliseconds: 1_800_000_000_006))
+        #expect(sessions[1].lastMessageAt == nil && sessions[1].listDate == sessions[1].updatedAt)
         #expect(sessions[0].detail == "gpt-test · 子代理 1 個")
         #expect(sessions[1].title == "archived prompt")
         #expect(sessions[1].isArchived)
@@ -198,6 +200,7 @@ final class CodexRewindFixture {
     @Test func joinsTheHistoriesOfARewoundThread() async throws {
         let fixture = try CodexRewindFixture()
         let session = try #require(try await fixture.source.listSessions().first)
+        #expect(session.lastMessageAt == Date(milliseconds: 1_800_000_000_050))
         let transcript = try await fixture.source.loadTranscript(for: session)
         #expect(transcript.entries.map(\.text) == ["first question", "first answer", "new question", "new answer"])
         #expect(Set(transcript.entries.map(\.id)).count == 4)

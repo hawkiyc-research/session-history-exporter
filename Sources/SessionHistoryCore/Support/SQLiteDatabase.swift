@@ -51,6 +51,14 @@ final class SQLiteDatabase {
 
     /// Runs a query and calls `row` for every result row.
     func query(_ sql: String, _ parameters: [SQLiteValue] = [], row: (SQLiteRow) throws -> Void) throws {
+        try scan(sql, parameters) { result in
+            try row(result)
+            return true
+        }
+    }
+
+    /// Stop stepping as soon as the caller has the row it needs.
+    func scan(_ sql: String, _ parameters: [SQLiteValue] = [], continueWhile: (SQLiteRow) throws -> Bool) throws {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK, let statement else {
             throw SQLiteError.prepare(sql: sql, message: String(cString: sqlite3_errmsg(handle)))
@@ -74,7 +82,7 @@ final class SQLiteDatabase {
         while true {
             let status = sqlite3_step(statement)
             if status == SQLITE_ROW {
-                try row(SQLiteRow(statement: statement))
+                if try !continueWhile(SQLiteRow(statement: statement)) { return }
             } else if status == SQLITE_DONE {
                 return
             } else {

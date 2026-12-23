@@ -211,7 +211,13 @@ final class AppModel {
     }
 
     private func updateList(_ sessions: [SessionSummary], for kind: SourceKind) {
-        sessionStates[kind] = .loaded(sessions)
+        // Filtering preserves this order. Each project's first eligible row is
+        // its newest conversation, including after the archive setting changes.
+        sessionStates[kind] = .loaded(sessions.sorted {
+            let lhs = $0.listDate ?? .distantPast
+            let rhs = $1.listDate ?? .distantPast
+            return lhs == rhs ? $0.id < $1.id : lhs > rhs
+        })
         guard kind == selectedSource else { return }
         if checkAllWhenLoaded {
             setApp(kind, checked: true)

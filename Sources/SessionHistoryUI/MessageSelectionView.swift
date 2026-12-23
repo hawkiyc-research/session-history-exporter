@@ -88,7 +88,7 @@ private struct BatchSelectionView: View {
                             Label(session.project.name, systemImage: "folder")
                                 .lineLimit(1)
                                 .help(session.workspace ?? session.project.name)
-                            if let date = session.updatedAt ?? session.createdAt {
+                            if let date = session.listDate {
                                 Text(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened,
                                                                      locale: AppLanguage.current.locale)))
                             }

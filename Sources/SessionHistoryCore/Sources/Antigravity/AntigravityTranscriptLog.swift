@@ -47,6 +47,21 @@ enum AntigravityTranscriptLog {
         return (entries.first?.timestamp, entries.first(where: \.isUserMessage)?.text)
     }
 
+    /// A rewind replaces the previous steps at and beyond its index.
+    static func lastMessageDate(_ path: String) throws -> Date? {
+        var before = Int.max
+        return try JSONLines.lastValue(at: path) { data in
+            guard let line = JSONValue.object(data) else { return nil }
+            if let step = (line["step_index"] as? NSNumber)?.intValue {
+                guard step < before else { return nil }
+                before = step
+            }
+            var parser = AntigravityStepParser(conversationID: "", parentConversationID: nil)
+            parser.consume(logLine: line, position: 0)
+            return parser.result.entries.last { $0.category == .message }?.timestamp
+        }
+    }
+
     /// The typed text of a user line, which wraps it together with settings for the model.
     static func request(in content: String) -> String {
         guard let start = content.range(of: "<USER_REQUEST>"),

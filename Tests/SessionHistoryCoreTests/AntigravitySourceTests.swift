@@ -143,6 +143,7 @@ final class AntigravityFixture {
         #expect(sessions.count == 2)
         let logged = try #require(sessions.first { $0.sessionID == "logged" })
         #expect(logged.title == "舊版問題")
+        #expect(logged.lastMessageAt == TextHelpers.parseISODate("2026-03-01T08:00:01Z"))
         #expect(logged.detail == "Antigravity IDE · 舊格式")
 
         let entries = try await source.loadTranscript(for: logged).entries
@@ -181,6 +182,8 @@ final class AntigravityFixture {
         #expect(main.detail == "Antigravity · 子代理 2 個")
         #expect(main.createdAt == Date(timeIntervalSince1970: 1_800_000_000.5))
         #expect(main.updatedAt.map { Int($0.timeIntervalSince1970) } == 1_795_680_598)
+        #expect(main.listDate == Date(timeIntervalSince1970: 1_800_000_001.5))
+        #expect(sessions[1].lastMessageAt == Date(timeIntervalSince1970: 1_799_999_000.5))
 
         #expect(sessions[1].title == "第一個問題")
     }

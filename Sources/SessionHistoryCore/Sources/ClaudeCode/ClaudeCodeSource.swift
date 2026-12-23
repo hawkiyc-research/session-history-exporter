@@ -98,7 +98,38 @@ public struct ClaudeCodeSource: SessionSource {
                 sessions[index].title = Self.probeCLISession(id: sessions[index].sessionID, path: last)?.title ?? tr("（無標題）", "(Untitled)")
             }
         }
+        let dates = try await concurrentMap(sessions, limit: parallelism.batchWidth()) { session in
+            try Self.lastMessageDate(for: session)
+        }
+        for index in sessions.indices { sessions[index].lastMessageAt = dates[index] }
         return sessions.sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
+    }
+
+    /// Start with the newest CLI file. On an older branch, skip everything
+    /// written after the point where the user rewound the conversation.
+    static func lastMessageDate(for session: SessionSummary) throws -> Date? {
+        guard case .claudeCode(let paths, let forks) = session.locator else { return nil }
+        for path in paths.reversed() {
+            let file = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+            var cut = forks[file]
+            let latest: Date? = try JSONLines.lastValue(at: path) { data in
+                guard let line = JSONValue.object(data), line["isSidechain"] as? Bool != true else { return nil }
+                if let point = cut {
+                    guard line["uuid"] as? String == point else { return nil }
+                    cut = nil
+                }
+                switch line["type"] as? String {
+                case "user", "assistant", "attachment":
+                    var parser = ClaudeCodeLineParser()
+                    parser.consume(line)
+                    return parser.result.entries.last { $0.category == .message }?.timestamp
+                default:
+                    return nil
+                }
+            }
+            if let latest { return latest }
+        }
+        return nil
     }
 
     /// Session id → transcript path for every `<project>/<id>.jsonl`.

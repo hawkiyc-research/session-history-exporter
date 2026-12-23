@@ -83,6 +83,42 @@ enum JSONLines {
         return lines
     }
 
+    /// Scan from the end until a matching record is found. Only a crossing line
+    /// needs an additional read, even if it spans many chunks.
+    static func lastValue<Value>(at path: String, _ match: (Data) -> Value?) throws -> Value? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        var offset = try handle.seekToEnd()
+        var end = offset
+        while offset > 0 {
+            try Task.checkCancellation()
+            let length = min(offset, 64 << 10)
+            offset -= length
+            try handle.seek(toOffset: offset)
+            guard let data = try handle.read(upToCount: Int(length)), data.count == Int(length) else { return nil }
+            var cursor = data.endIndex
+            while cursor > 0 {
+                let newline = data[..<cursor].lastIndex(of: 0x0A)
+                guard newline != nil || offset == 0 else { break }
+                let start = offset + UInt64((newline ?? -1) + 1)
+                if start < end {
+                    let line: Data
+                    if end <= offset + length {
+                        line = data[Int(start - offset)..<Int(end - offset)]
+                    } else {
+                        try handle.seek(toOffset: start)
+                        line = try handle.read(upToCount: Int(end - start)) ?? Data()
+                    }
+                    if let value = autoreleasepool(invoking: { match(line) }) { return value }
+                }
+                guard let newline else { break }
+                end = offset + UInt64(newline)
+                cursor = newline
+            }
+        }
+        return nil
+    }
+
     private static func split(_ data: Data) -> [Data] {
         data.split(separator: 0x0A, omittingEmptySubsequences: true).map { Data($0) }
     }

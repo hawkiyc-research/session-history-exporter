@@ -157,7 +157,7 @@ struct SessionRow: View {
                 }
             }
             HStack(spacing: 8) {
-                if let date = session.updatedAt ?? session.createdAt {
+                if let date = session.listDate {
                     Text(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: AppLanguage.current.locale)))
                 }
                 if let workspace = session.workspace, !workspace.isEmpty {

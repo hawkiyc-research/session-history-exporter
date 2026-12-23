@@ -79,7 +79,8 @@ public struct CodexSource: SessionSource {
                    \(column("updated_at_ms", or: "updated_at * 1000")),
                    archived, \(columns.contains("model") ? "model" : "NULL"),
                    \(column("recency_at_ms", or: "updated_at * 1000")) AS recency,
-                   \(columns.contains("project_id") ? "project_id" : "NULL")
+                   \(columns.contains("project_id") ? "project_id" : "NULL"),
+                   \(columns.contains("rollout_path") ? "rollout_path" : "NULL")
             FROM threads
             WHERE source NOT LIKE '{"subagent"%'
               \(columns.contains("preview") ? "AND preview <> ''" : "")
@@ -89,8 +90,11 @@ public struct CodexSource: SessionSource {
         let indexedNames = Self.indexedNames(in: root)
         let projects = try CodexProjects(state: db, root: root)
         var sessions: [SessionSummary] = []
+        var rollouts: [String] = []
         try db.query(sql) { row in
             guard let id = row.string(0) else { return }
+            let current = row.string(10).flatMap { CodexRolloutNames.parse(($0 as NSString).lastPathComponent) }
+            rollouts.append(current.flatMap { $0.thread == id ? $0.rollout : nil } ?? id)
             var name = row.string(1)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if name.isEmpty { name = indexedNames[id] ?? "" }
             let title = name.isEmpty ? Self.firstLine(row.string(2) ?? "", limit: 80) : name
@@ -112,7 +116,41 @@ public struct CodexSource: SessionSource {
                 locator: .codex(threadID: id)
             ))
         }
+        // Older installations may have only the thread index. In that case
+        // keep the original activity dates and the list available for browsing.
+        if !rollouts.isEmpty, let file = Self.latestDatabase(in: databaseRoot, prefix: "thread_history_"),
+           let history = try? DatabaseSnapshot(of: file),
+           let fields = try? history.open().columnNames(of: "thread_items"),
+           fields.isSuperset(of: ["thread_id", "item_type", "rollout_ordinal", "created_at_ms"]) {
+            let dates = try await lastMessageDates(rollouts, in: history)
+            for index in sessions.indices { sessions[index].lastMessageAt = dates[index] }
+        }
         return sessions
+    }
+
+    /// Seek backward on the current rollout. This skips abandoned turns and
+    /// avoids fetching message bodies or scanning every tool result in history.
+    private func lastMessageDates(_ rollouts: [String], in history: DatabaseSnapshot) async throws -> [Date?] {
+        let width = parallelism.batchWidth()
+        let chunk = (rollouts.count + width - 1) / width
+        let slices = stride(from: 0, to: rollouts.count, by: chunk).map {
+            rollouts[$0..<min($0 + chunk, rollouts.count)]
+        }
+        let dates = try await concurrentMap(slices, limit: width) { slice in
+            let db = try history.open()
+            return try slice.map { id -> Date? in
+                try Task.checkCancellation()
+                var date: Date?
+                try db.query("""
+                    SELECT created_at_ms FROM thread_items
+                    WHERE thread_id = ? AND item_type IN ('userMessage', 'agentMessage', 'plan')
+                      AND created_at_ms > 0
+                    ORDER BY rollout_ordinal DESC LIMIT 1
+                    """, [.text(id)]) { date = $0.int64(0).map(Date.init(milliseconds:)) }
+                return date
+            }
+        }
+        return dates.flatMap { $0 }
     }
 
     /// Thread id → name from `session_index.jsonl`. Codex appends a line per rename; the last one counts.

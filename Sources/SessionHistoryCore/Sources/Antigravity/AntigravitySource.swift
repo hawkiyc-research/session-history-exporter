@@ -117,21 +117,22 @@ public struct AntigravitySource: SessionSource {
         }
         guard foundFolder else { throw SourceError.notFound(path: rootDescription + "/conversations") }
 
-        // The first step gives the start time (and a title when the summary has none).
-        // Opening each database is I/O-bound: run in parallel.
-        let firsts = try await concurrentMap(candidates.map { ($0.root, $0.row.id, $0.isOldFormat) },
-                                             limit: parallelism.workerCount) { root, id, isOldFormat in
-            if !isOldFormat { return Self.firstStepInfo(path: Self.conversationPath(id, in: root)) }
-            let log = AntigravityTranscriptLog.path(of: id, in: root).map(AntigravityTranscriptLog.firstLines)
+        // Read both ends of each conversation from the same private snapshot.
+        let details = try await concurrentMap(candidates.map { ($0.root, $0.row.id, $0.isOldFormat) },
+                                              limit: parallelism.batchWidth()) { root, id, isOldFormat in
+            if !isOldFormat { return try Self.stepInfo(path: Self.conversationPath(id, in: root)) }
+            let path = AntigravityTranscriptLog.path(of: id, in: root)
+            let log = path.map(AntigravityTranscriptLog.firstLines)
             let file = root.appendingPathComponent("conversations/\(id).pb").path
             let modified = (try? FileManager.default.attributesOfItem(atPath: file)[.modificationDate]) as? Date
-            return (date: log?.date ?? modified, prompt: log?.prompt)
+            return (date: log?.date ?? modified, prompt: log?.prompt,
+                    lastMessage: try path.flatMap(AntigravityTranscriptLog.lastMessageDate))
         }
 
         var sessions: [SessionSummary] = []
-        for (candidate, first) in zip(candidates, firsts) {
+        for (candidate, info) in zip(candidates, details) {
             let row = candidate.row
-            let title = [row.title, row.preview, first.prompt.flatMap { TextHelpers.firstLine($0) } ?? ""]
+            let title = [row.title, row.preview, info.prompt.flatMap { TextHelpers.firstLine($0) } ?? ""]
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .first { !$0.isEmpty } ?? tr("（無標題）", "(Untitled)")
             let products = ["antigravity-cli": "Antigravity CLI", "antigravity-ide": "Antigravity IDE"]
@@ -143,8 +144,9 @@ public struct AntigravitySource: SessionSource {
                 sessionID: row.id,
                 title: title,
                 workspace: row.workspace,
-                createdAt: first.date,
-                updatedAt: row.lastModified ?? first.date,
+                createdAt: info.date,
+                updatedAt: row.lastModified ?? info.date,
+                lastMessageAt: info.lastMessage,
                 detail: details.joined(separator: " · "),
                 locator: .antigravity(databasePath: Self.conversationPath(row.id, in: candidate.root))
             ))
@@ -152,10 +154,10 @@ public struct AntigravitySource: SessionSource {
         return sessions.sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
     }
 
-    /// Time of the first step and the first user prompt, read from the first few steps.
-    static func firstStepInfo(path: String) -> (date: Date?, prompt: String?) {
+    /// Ignore tool-only responses and later bookkeeping when dating a conversation.
+    static func stepInfo(path: String) throws -> (date: Date?, prompt: String?, lastMessage: Date?) {
         guard let snapshot = try? DatabaseSnapshot(of: URL(fileURLWithPath: path)),
-              let db = try? snapshot.open() else { return (nil, nil) }
+              let db = try? snapshot.open() else { return (nil, nil, nil) }
         var date: Date?
         var prompt: String?
         try? db.query("SELECT step_type, step_payload FROM steps ORDER BY idx LIMIT 20") { row in
@@ -165,7 +167,25 @@ public struct AntigravitySource: SessionSource {
                 prompt = message.string(at: [19, 2])
             }
         }
-        return (date, prompt)
+        var lastMessage: Date?
+        do {
+            try db.scan("""
+                SELECT step_type, step_payload FROM steps WHERE step_type IN
+                (\(AntigravityStepParser.StepType.userInput), \(AntigravityStepParser.StepType.modelResponse))
+                ORDER BY idx DESC
+                """) { row in
+                try Task.checkCancellation()
+                guard let type = row.int64(0), let data = row.data(1) else { return true }
+                var parser = AntigravityStepParser(conversationID: "", parentConversationID: nil)
+                parser.consume(AntigravityStep(index: 0, type: Int(type), status: 0, message: ProtoMessage(data)))
+                lastMessage = parser.result.entries.last { $0.category == .message }?.timestamp
+                return lastMessage == nil
+            }
+        } catch is SQLiteError {
+            // Keep browsing available for old databases without readable steps.
+            return (date, prompt, nil)
+        }
+        return (date, prompt, lastMessage)
     }
 
     // MARK: - Loading

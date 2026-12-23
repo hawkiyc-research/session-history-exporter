@@ -21,6 +21,10 @@ private actor TestSource: SessionSource {
     func addReply() { addedReply = true }
     func removeFirst() { sessions.removeFirst() }
     func archiveFirst() { sessions[0].isArchived = true }
+    func setMessageTime(_ seconds: TimeInterval, at index: Int) {
+        sessions[index].lastMessageAt = Date(timeIntervalSince1970: seconds)
+        sessions[index].updatedAt = Date(timeIntervalSince1970: 1000 - seconds)
+    }
 
     func loadTranscript(for session: SessionSummary) async throws -> Transcript {
         var entries = [
@@ -100,6 +104,31 @@ private actor TestSource: SessionSource {
             #expect(model.selectedSessions.count == 4 && model.appCheckState(.codex) == .on)
             model.setApp(.codex, checked: false)
             #expect(model.selectedSessions.isEmpty && !model.canExport)
+        }
+    }
+
+    @Test func lastMessageOrdersProjectsAndSessionsAfterRefreshAndArchiveChanges() async throws {
+        try await withModel { model, source, _ in
+            // Project 0 has the oldest message and the newest (archived) one.
+            await source.setMessageTime(10, at: 0)
+            await source.setMessageTime(30, at: 1)
+            await source.setMessageTime(40, at: 2)
+            await source.setMessageTime(20, at: 3)
+            await model.refresh()
+            func order(_ groups: [SessionGroup]) -> [[String]] {
+                groups.map { $0.sessions.map(\.sessionID) }
+            }
+            #expect(order(model.visibleGroups) == [["2", "0"], ["1"], ["3"]])
+            model.setApp(.codex, checked: true)
+            #expect(model.selectedSessions.map(\.sessionID) == ["2", "1", "3", "0"])
+            model.showArchived = false
+            #expect(order(model.visibleGroups) == [["1"], ["3"], ["0"]])
+            await source.setMessageTime(50, at: 0)
+            await model.refresh(automatic: true)
+            #expect(order(model.visibleGroups) == [["0"], ["1"], ["3"]])
+            model.showArchived = true
+            #expect(order(model.visibleGroups) == [["0", "2"], ["1"], ["3"]])
+            #expect(model.selectedSessions.map(\.sessionID) == ["0", "2", "1", "3"])
         }
     }
 

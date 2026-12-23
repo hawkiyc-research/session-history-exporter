@@ -18,6 +18,10 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
     public var createdAt: Date?
     /// Last activity, the date the source app sorts its sidebar by.
     public var updatedAt: Date?
+    /// Last user or assistant message on the current conversation branch.
+    public var lastMessageAt: Date?
+    /// Older records may only have activity or creation metadata.
+    public var listDate: Date? { lastMessageAt ?? updatedAt ?? createdAt }
     public var isArchived: Bool
     /// Extra one-line information for the list (model name, sub-agent count, ...).
     public var detail: String?
@@ -32,6 +36,7 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
         project: SessionProject? = nil,
         createdAt: Date? = nil,
         updatedAt: Date? = nil,
+        lastMessageAt: Date? = nil,
         isArchived: Bool = false,
         detail: String? = nil,
         locator: SessionLocator
@@ -43,6 +48,7 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
         self.assignedProject = project
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.lastMessageAt = lastMessageAt
         self.isArchived = isArchived
         self.detail = detail
         self.locator = locator
