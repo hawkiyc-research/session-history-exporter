@@ -93,15 +93,24 @@ private extension ExportFormat {
 /// Rename only after all readers and writes succeed, even when replacing a file.
 private final class StagedExport {
     private let destination: URL
+    private let replacementDirectory: URL
     private let temporary: URL
     private let handle: FileHandle
-    private var committed = false
 
     init(destination: URL) throws {
         self.destination = destination
-        temporary = destination.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).tmp")
+        // A save panel can grant access to the selected file alone. Use the
+        // system's private replacement directory on the same volume, so siblings
+        // of the selected file never need to be accessible.
+        replacementDirectory = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                            appropriateFor: destination, create: true)
+        temporary = replacementDirectory.appendingPathComponent("export.tmp")
         let fd = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard fd >= 0 else {
+            let error = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            try? FileManager.default.removeItem(at: replacementDirectory)
+            throw error
+        }
         handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     }
 
@@ -115,10 +124,9 @@ private final class StagedExport {
         guard rename(temporary.path, destination.path) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
-        committed = true
     }
 
     deinit {
-        if !committed { try? FileManager.default.removeItem(at: temporary) }
+        try? FileManager.default.removeItem(at: replacementDirectory)
     }
 }
