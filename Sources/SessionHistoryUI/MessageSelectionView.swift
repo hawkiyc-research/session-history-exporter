@@ -74,7 +74,9 @@ private struct BatchSelectionView: View {
                       systemImage: "info.circle")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    // Allow wrapping at the actual column width. A fixed vertical size
+                    // makes the split view measure one character per line at zero width.
+                    .layoutPriority(1)
             }
             .padding(14)
             Divider()

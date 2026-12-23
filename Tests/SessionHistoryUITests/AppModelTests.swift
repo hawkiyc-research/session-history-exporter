@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 import SessionHistoryCore
 @testable import SessionHistoryUI
@@ -78,6 +79,22 @@ private actor TestSource: SessionSource {
             relaunched.selectedSource = .claudeCode
             await relaunched.loadSessionsForSelectedSource()
             #expect(relaunched.visibleGroups.allSatisfy { !relaunched.isExpanded($0.project) })
+        }
+    }
+
+    @Test(arguments: AppLanguage.allCases)
+    func batchDetailsFitTheMinimumWindowHeight(_ language: AppLanguage) async throws {
+        try await withModel { model, _, _ in
+            model.setApp(.codex, checked: true)
+            AppLanguage.$override.withValue(language) {
+                let host = NSHostingController(rootView: MessageSelectionView().environment(model))
+                // The split view probes the minimum size before it assigns the detail column its width.
+                let contentHeight: CGFloat = 600 - 52 // Minimum window height less the toolbar.
+                let minimum = host.sizeThatFits(in: .zero)
+                let compact = host.sizeThatFits(in: CGSize(width: 520, height: contentHeight))
+                #expect(minimum.height <= contentHeight)
+                #expect(compact.height <= contentHeight)
+            }
         }
     }
 
