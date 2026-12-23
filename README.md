@@ -19,18 +19,19 @@
 ### 功能
 
 - **三種來源：** 一個視窗就能瀏覽三個工具的本機對話。
-- **用名稱挑選對話：** 清單顯示的是各 app 側邊欄上的對話名稱，不是一長串代碼。
-- **逐則勾選要匯出的範圍：** 以「問題」和「回答」為單位列出整段對話。
+- **依專案找對話。** 中欄按專案分組，展開後顯示來源 app 的對話名稱。沒有專案的對話歸在 `headless`。
+- **批次匯出。** 可勾選同一個 app 中的多段對話、多個專案或整個 app，合併成一個檔案。
+- **單段逐則勾選。** 以「問題」和「回答」為單位列出整段對話。
   - 快選按鈕：全部、只選問題、只選回答、全不選、反選。
   - 按住 Shift 再按勾選框，可以一次勾選或取消一段範圍。
   - 點一下某一列，可以先展開完整內容確認。
-- **選擇要一併匯出的細節：** 文字問答以外的內容，每一項都能各自開關：
+- **單段的內容選項。** 除了文字問答，也可以分別開關以下內容。
   - 推理過程
   - 工具呼叫與指令輸出
   - 檔案修改內容（diff）
   - 子代理對話
   - 系統訊息與錯誤
-- **工具輸出的長度上限：** 可以設定每一項工具輸出最多保留幾個字元，避免匯出檔過大。
+- **單段的長度上限。** 可以設定每一項工具輸出最多保留幾個字元，避免匯出檔過大。
 - **四種輸出格式：** Markdown、JSON、CSV、Text。
 - **四款 app 圖示：** 可以在設定裡切換。
 - **介面語言：** 繁體中文、英文、西班牙文、德文、法文、日文、韓文，或跟隨系統。匯出檔裡由 app 產生的標籤（例如「問題」「回答」、對話資訊表）也使用同一種語言。
@@ -39,7 +40,7 @@
 
 | 來源 | 讀取的位置 | 清單上顯示的名稱 |
 |---|---|---|
-| ChatGPT（Codex） | `~/.codex` 裡的 `state_*.sqlite`、`thread_history_*.sqlite`、`session_index.jsonl` | ChatGPT 桌面 app 的 Codex 側邊欄名稱 |
+| ChatGPT（Codex） | `~/.codex` 裡的 `state_*.sqlite`、`thread_history_*.sqlite`、`session_index.jsonl`，以及 `.codex-global-state.sqlite` 裡的專案、對話歸屬與無專案清單 | ChatGPT 桌面 app 的 Codex 側邊欄名稱 |
 | Claude（Claude Code） | `~/.claude/projects`、`~/.config/claude/projects` 裡的對話紀錄（`.jsonl`）；Claude 桌面版的對話資訊在 `~/Library/Application Support/Claude/claude-code-sessions` | 依序採用：Claude 桌面版側邊欄的標題、Claude Code 的自訂標題、第一則訊息 |
 | Antigravity | `~/.gemini` 底下 `antigravity`、`antigravity-ide`、`antigravity-cli` 三個資料夾裡的 `conversation_summaries.db` 和 `conversations/*.db`；只有舊格式（`.pb`）的對話，改讀 `brain` 資料夾裡的純文字紀錄 | Antigravity 側邊欄的標題 |
 
@@ -140,26 +141,37 @@ scripts/build_app.sh --install
 
 ### 使用方式
 
-1. **左欄選來源。** 每個來源右邊的數字是對話數量。
-2. **中欄選對話。**
-   - 搜尋框可以依對話名稱或專案資料夾過濾。
-   - 工具列的「顯示已封存」切換是否列出已封存的對話。
-   - 「重新整理」（快捷鍵 ⌘R）會重新讀取清單和目前開啟的對話，已經勾選的範圍會保留。
-   - 從其他 app 切換回來時，會自動重新讀取一次，所以剛才新增的訊息會直接出現。
-3. **右欄勾選要匯出的問題和回答。**
-4. **在右下角設定輸出。**
-   - 「內容選項」：選擇要一併匯出的細節，以及工具輸出的長度上限。
-   - 「格式」：選擇輸出格式。
-5. **按「匯出…」**（快捷鍵 ⌘E），選擇存檔位置。預設檔名是「對話名稱_匯出時間」，時間格式為 `YYYYMMDDHHMMSS`（本地時區），例如 `TopNotch 桌布截斷問題_20261212053012.md`，同一段對話多次匯出也不會互相覆蓋。匯出完成後，可以按「在 Finder 中顯示」找到檔案。
+1. **左欄選一個來源。** 點 app 名稱可瀏覽，勾選名稱前的方框會選取該 app 全部對話。右邊數字是對話總數。切換 app 會清除上一個來源的勾選。
+2. **中欄找專案。** 點專案名稱可展開或收合。第一次開啟時全部收合，之後各 app 會分別記住展開的專案，包含 `headless`。專案和組內對話都依最近活動排序。
+   - 有專案指派時優先採用來源提供的名稱，其餘依工作目錄分組。同名的不同目錄分開顯示，將指標停在專案名稱上可查看路徑。無工作目錄及可辨識的 Claude、Codex 自動暫存目錄歸入 `headless`。
+   - 搜尋對話名稱、專案或路徑會暫時展開符合的群組。清除搜尋就會恢復原來的收合狀態。工具列的「顯示已封存」可切換封存對話的顯示。
+3. **勾選匯出範圍。** 點對話名稱只開啟該段，使用前方的方框可複選。勾選專案會選取該組的所有對話。上層方框的橫線代表只選取部分對話。
+   - **勾選整個 app 或專案會包含已封存及搜尋隱藏的對話。** 收合群組不會取消勾選。
+   - **只選一段**時，右欄可逐則勾選問題和回答，並用「內容選項」選擇附加內容及工具輸出長度上限。
+   - **選取兩段以上**時，右欄列出即將匯出的對話。每段會包含本機可讀取的全部問答和附加內容，不限長度。取消勾選至只剩一段，原有的內容選項就會恢復。
+4. **選擇格式並按「匯出…」**（⌘E），選擇存檔位置。批次匯出依右欄順序寫入同一個檔案，可在完成前取消。完成後按「在 Finder 中顯示」即可找到檔案。
 
-app 會記住上次選的來源、格式和內容選項。
+「重新整理」（⌘R）或從其他 app 切換回來，會更新清單和目前開啟的對話，保留仍存在的勾選項目。app 會記住來源、專案展開狀態、格式和單段的內容選項。重新開啟時，匯出勾選會清空。
+
+#### 預設檔名
+
+檔名依實際勾選的對話決定。時間採用本地時區的 `YYYYMMDDHHMMSS`。來源名稱使用 `ChatGPT`、`Claude` 或 `Antigravity`。
+
+| 選取範圍 | 檔名範例 |
+|---|---|
+| 單段對話 | `桌布截斷問題_20261223154000.md` |
+| 同一專案的多段對話 | `Claude_session_history_tool_20261223154000.json` |
+| 多段都在 `headless` | `ChatGPT_headless_20261223154000.csv` |
+| 同一 app 跨專案 | `Antigravity_20261223154000.txt` |
 
 ### 匯出格式
+
+單段保留原有格式。多段的 Markdown 和 Text 會逐段列出標題與資訊，JSON 最外層為對話物件陣列，CSV 共用一列欄名，並加上 `source`、`project`、`session_id`、`session_title`、`workspace`、`warnings` 六欄。若來源有讀取提示，批次匯出檔會在對應的對話中標示。
 
 | 格式 | 內容 |
 |---|---|
 | Markdown | 開頭是對話資訊表，接著依序排列「問題 N」「回答 N」。指令放在程式碼區塊，檔案修改放在 diff 區塊，推理用引言格式，工具輸出放在可以展開收合的區塊裡。 |
-| JSON | 三種來源共用同一套結構（`format_version` 為 1）。最上層是對話資訊；`blocks` 是每一個問題或回答；每個 block 的 `entries` 是其中的每一筆內容，欄位有 `role`、`category`、`title`、`text`、`output`、`attributes`；子代理對話放在 `children`。 |
+| JSON | 三種來源共用同一套結構（`format_version` 為 1）。每個對話物件包含對話資訊與 `blocks`。每個問題或回答的 `entries` 列出各筆內容，欄位有 `role`、`category`、`title`、`text`、`output`、`attributes`。子代理對話放在 `children`。 |
 | CSV | 一列一筆內容，存成帶 BOM 的 UTF-8，用 Excel 或 Numbers 開啟時中文不會亂碼。子代理的內容也各自一列，用 `depth`（層級）和 `parent`（所屬項目）標示從屬關係。 |
 | Text | 純文字，子代理對話用縮排表示。 |
 
@@ -200,6 +212,7 @@ app 會記住上次選的來源、格式和內容選項。
   - 讀完就刪除快照。
   - 原始資料不會被修改，也不會和正在執行的 app 搶同一個檔案。
 - 匯出檔只會寫到你自己選的位置。
+- 批次匯出包含完整的工具輸出和檔案修改，可能含有對話中出現的機密資料。分享檔案前請先檢查內容。
 
 ### 進階設定（環境變數）
 
@@ -209,7 +222,7 @@ app 會記住上次選的來源、格式和內容選項。
 | `CODEX_SQLITE_HOME` | Codex 資料庫所在的資料夾 | 和 `CODEX_HOME` 相同 |
 | `CLAUDE_CONFIG_DIR` | Claude Code 設定資料夾。設定後只讀這一個資料夾 | `~/.claude` 和 `~/.config/claude` |
 | `ANTIGRAVITY_HOME` | Antigravity 資料夾。設定後只讀這一個資料夾 | `~/.gemini` 底下的 `antigravity`、`antigravity-ide` 和 `antigravity-cli` |
-| `SESSION_EXPORTER_WORKERS` | 同時平行讀取的數量 | CPU 核心數減去保留核心數，最少 1 |
+| `SESSION_EXPORTER_WORKERS` | 同時讀取的工作數上限。批次匯出另依可用記憶體調整，同時最多處理 3 段對話 | CPU 核心數減去保留核心數，最少 1 |
 | `SESSION_EXPORTER_RESERVED_CORES` | 保留給其他程式使用的核心數 | `6` |
 
 從 Finder 或 Launchpad 開啟的 app，讀不到終端機裡設定的環境變數。需要這些設定時，請從終端機直接執行 app 裡的程式，例如：
@@ -228,7 +241,7 @@ CODEX_HOME=/path/to/codex /Applications/SessionHistoryExporter.app/Contents/MacO
 - **Claude 的 Workflow 工具：** 由它啟動的代理，對話內容不會匯出。
 - **Antigravity：** 它的資料格式是從本機資料推斷出來的，是三個來源裡最可能因為 app 更新而失效的。
 - **圖片：** 不會嵌入匯出檔，只會標示「[圖片]」。
-- **匯出數量：** 一次匯出一段對話。
+- 每次匯出限同一個來源，可跨專案。
 - **介面語言：** 沒有簡體中文，也沒有上述七種以外的語言。偏好語言都不支援時，「跟隨系統」會顯示英文。
 - **公證：** 沒有經過 Apple 公證，第一次開啟需要手動允許，請看「[第一次開啟](#第一次開啟)」。
 
@@ -239,6 +252,7 @@ Sources/SessionHistoryCore       讀取來源、資料模型、匯出（沒有�
 Sources/SessionHistoryUI         SwiftUI 介面、圖示繪製與切換
 Sources/SessionHistoryExporter   App 進入點
 Tests/SessionHistoryCoreTests    單元測試（Swift Testing）
+Tests/SessionHistoryUITests      專案收合、選取、重新整理與匯出流程測試
 scripts/build_app.sh             建置 .app；加上 --install 會安裝到 /Applications
 scripts/app_copies.sh            建置與打包腳本共用：刪除暫存的 app、檢查其他登記的副本
 scripts/package_release.sh       把建置好的 .app 簽章並打包成發布用的 ZIP，顯示 SHA-256
@@ -263,6 +277,7 @@ open Package.swift
 ```
 
 - `open Package.swift` 會用 Xcode 開啟整個專案，可以使用 SwiftUI 預覽。
+- 執行 `SESSION_EXPORTER_STRESS_TEST=1 swift test --filter BatchExporterTests` 可用 51 段模擬對話測試批次匯出。測試會建立約 420 MiB 的暫存 JSON 檔，並列出起始並行數上限、匯出大小和測試程序的記憶體峰值。
 - **新增資料來源：** 實作 `SessionSource` 協定（`listSessions()` 和 `loadTranscript(for:)`），再加進 `AppModel.defaultSources()`。
 - **修改圖示：** 改完 `Sources/SessionHistoryUI/Icons/AppIconArtwork.swift` 之後，執行 `scripts/render_icons.sh`，更新內建圖示和預覽圖。
 - **介面文字：** 每一段文字都用 `tr("中文", "English")` 把中文和英文寫在一起（定義在 `Sources/SessionHistoryCore/Support/Localization.swift`）。西班牙文、德文、法文、日文、韓文放在同一個目錄的 `Translations.swift`，以英文原文查找，插入的數值寫成 `{1}`、`{2}`。新增或修改文字時，七種語言要一起改；漏掉的話測試會失敗。
@@ -295,18 +310,19 @@ Session History Exporter is a local macOS app. It exports conversation history t
 ### Features
 
 - **Three sources:** browse the local conversations of all three tools in one window.
-- **Pick conversations by name:** the list shows the names from each app's sidebar, not long IDs.
-- **Choose the range to export:** the conversation is listed as "question" and "answer" rows.
+- **Browse by project.** Expand a project in the middle column to see conversation names from the source app. Conversations without a project appear under `headless`.
+- **Export conversations together.** Select several conversations, several projects or an entire app and save them in one file.
+- **Choose individual messages in one conversation.** Each question and answer has its own checkbox.
   - Quick buttons: All, Questions Only, Answers Only, None, Invert.
   - Shift-click a checkbox to check or uncheck a whole range at once.
   - Click a row to expand its full content before exporting.
-- **Choose which details to include:** besides the question and answer text, each of these can be turned on or off:
+- **Choose details for a single conversation.** Along with the question and answer text, you can include any of the following.
   - Reasoning
   - Tool calls and command output
   - File changes (diffs)
   - Sub-agent conversations
   - System messages and errors
-- **Output length cap:** limit how many characters each tool output keeps, so export files stay small.
+- **Limit tool output for a single conversation.** Set the maximum number of characters to keep for each tool result.
 - **Four export formats:** Markdown, JSON, CSV, Text.
 - **Four app icons:** switch between them in Settings.
 - **Interface language:** English, Traditional Chinese, Spanish, German, French, Japanese, Korean, or follow the system. Labels that the app writes into exports (Question, Answer, the conversation info table) use the same language.
@@ -315,7 +331,7 @@ Session History Exporter is a local macOS app. It exports conversation history t
 
 | Source | Where it reads | Name shown in the list |
 |---|---|---|
-| ChatGPT (Codex) | `state_*.sqlite`, `thread_history_*.sqlite` and `session_index.jsonl` in `~/.codex` | The Codex sidebar name in the ChatGPT desktop app |
+| ChatGPT (Codex) | `state_*.sqlite`, `thread_history_*.sqlite` and `session_index.jsonl` in `~/.codex`, plus projects, assignments and the list of conversations without projects in `.codex-global-state.sqlite` | The Codex sidebar name in the ChatGPT desktop app |
 | Claude (Claude Code) | Transcripts (`.jsonl`) in `~/.claude/projects` and `~/.config/claude/projects`; Claude desktop app session info in `~/Library/Application Support/Claude/claude-code-sessions` | In order: the Claude desktop sidebar title, the Claude Code custom title, the first message |
 | Antigravity | `conversation_summaries.db` and `conversations/*.db` in the `antigravity`, `antigravity-ide` and `antigravity-cli` folders of `~/.gemini`; for conversations that exist only in the old `.pb` format, the plain-text log in the `brain` folder | The Antigravity sidebar title |
 
@@ -418,26 +434,37 @@ An app you build from source on your own Mac opens without this warning.
 
 The labels below are those of the English interface (see [Interface language](#interface-language)).
 
-1. **Pick a source in the left column.** The number next to each source is its conversation count.
-2. **Pick a conversation in the middle column.**
-   - The search field filters by conversation name or project folder.
-   - The Show Archived toolbar toggle shows or hides archived conversations.
-   - Refresh (⌘R) reloads the list and the open conversation. The rows you checked stay checked.
-   - Switching back from another app reloads both automatically, so messages added meanwhile show up.
-3. **Check the questions and answers to export in the right column.**
-4. **Set up the output at the bottom right.**
-   - Content: the details to include and the tool output length cap.
-   - Format: the output format.
-5. **Click Export…** (⌘E) and choose where to save. The default file name is `<conversation name>_<YYYYMMDDHHMMSS>` using the export time in your local time zone, for example `TopNotch 桌布截斷問題_20261212053012.md`, so exporting the same conversation again does not overwrite the earlier file. After exporting, Show in Finder reveals the file.
+1. **Pick one source in the left column.** Click the app name to browse or check the box beside it to select all its conversations. The number shows the total conversation count. Switching sources clears the previous selection.
+2. **Find a project in the middle column.** Click a project name to expand or collapse it. All projects start collapsed. The app then remembers which projects you expanded for each source, including `headless`. Projects and the conversations in each project appear in order of most recent activity.
+   - The app uses project assignments and names from the source when available. Otherwise, it groups conversations by working directory. Folders with the same name stay separate. Hover over a name to see its path. Conversations with no working directory or a recognized temporary Claude or Codex workspace appear under `headless`.
+   - Searching by conversation name, project or path temporarily expands matching groups. Clear the search to restore the previous view. The Show Archived toolbar toggle shows or hides archived conversations.
+3. **Choose what to export.** Click a conversation name to open it on its own. Use the checkboxes to select several conversations or whole projects. A dash in a checkbox indicates a partial selection.
+   - **Checking an app or project includes archived conversations and those hidden by search.** Collapsing a group preserves your selection.
+   - **With one conversation selected**, check individual questions and answers on the right. Use Content to choose details and limit tool output.
+   - **With two or more conversations selected**, the right column lists the conversations to export. Each includes all locally available questions, answers and details with no length cap. Returning to one conversation restores your content options.
+4. **Choose a format and click Export…** (⌘E), then choose where to save. A batch goes into one file in the order shown on the right. You can cancel before it finishes. Click Show in Finder to reveal the saved file.
 
-The app remembers the last source, format and content options.
+Refresh (⌘R) and switching back from another app reload the list and the open conversation, preserving checks for items that still exist. The app remembers the source, expanded projects, format and single-conversation content options. Export selections start empty on each launch.
+
+#### Default file names
+
+The selected conversations determine the file name. The timestamp uses local time in `YYYYMMDDHHMMSS` format. The source name is `ChatGPT`, `Claude` or `Antigravity`.
+
+| Selection | Example |
+|---|---|
+| One conversation | `Wallpaper cropping_20261223154000.md` |
+| Several conversations in one project | `Claude_session_history_tool_20261223154000.json` |
+| Several conversations under `headless` | `ChatGPT_headless_20261223154000.csv` |
+| Several projects in one app | `Antigravity_20261223154000.txt` |
 
 ### Export formats
+
+Single conversations keep their original formats. For batches, Markdown and Text give each conversation its own heading and metadata. JSON contains an array of conversation objects. CSV uses one header with six extra columns (`source`, `project`, `session_id`, `session_title`, `workspace` and `warnings`). Any reader warnings appear with the affected conversation.
 
 | Format | Contents |
 |---|---|
 | Markdown | A conversation info table first, then Question N and Answer N sections in order. Commands go in code blocks, file changes in diff blocks, reasoning in block quotes, and tool output in collapsible sections. |
-| JSON | One structure for all three sources (`format_version` 1). The top level holds the conversation info; `blocks` holds each question or answer; each block's `entries` holds its items, with the fields `role`, `category`, `title`, `text`, `output` and `attributes`; sub-agent conversations go in `children`. |
+| JSON | All three sources share one structure (`format_version` 1). Each conversation object holds its metadata and `blocks`. Each question or answer has `entries` with the fields `role`, `category`, `title`, `text`, `output` and `attributes`. Sub-agent conversations go in `children`. |
 | CSV | One row per item, saved as UTF-8 with BOM so Excel and Numbers display non-ASCII text correctly. Sub-agent items get rows of their own; `depth` (nesting level) and `parent` (the owning item) show how they nest. |
 | Text | Plain text. Sub-agent conversations are indented. |
 
@@ -478,6 +505,7 @@ Conversation content itself is never translated; only the text the app writes ch
   - It deletes the snapshot after reading.
   - The original data is never modified, and the app never competes with a running app for the same file.
 - Export files are written only where you choose.
+- Batch exports include complete tool output and file changes. Review them for sensitive information before sharing.
 
 ### Advanced settings (environment variables)
 
@@ -487,7 +515,7 @@ Conversation content itself is never translated; only the text the app writes ch
 | `CODEX_SQLITE_HOME` | Folder of the Codex databases | Same as `CODEX_HOME` |
 | `CLAUDE_CONFIG_DIR` | Claude Code config folder. When set, only this folder is read | `~/.claude` and `~/.config/claude` |
 | `ANTIGRAVITY_HOME` | Antigravity folder. When set, only this folder is read | `antigravity`, `antigravity-ide` and `antigravity-cli` in `~/.gemini` |
-| `SESSION_EXPORTER_WORKERS` | How many items are read in parallel | CPU cores minus reserved cores, at least 1 |
+| `SESSION_EXPORTER_WORKERS` | Maximum number of parallel readers. Batches also adjust to available memory and process up to three conversations at a time | CPU cores minus reserved cores, at least 1 |
 | `SESSION_EXPORTER_RESERVED_CORES` | Cores kept free for other apps | `6` |
 
 An app opened from Finder or Launchpad cannot see environment variables set in Terminal. To use these settings, run the program inside the app from Terminal, for example:
@@ -506,7 +534,7 @@ CODEX_HOME=/path/to/codex /Applications/SessionHistoryExporter.app/Contents/MacO
 - **Claude's Workflow tool:** the conversations of agents it starts are not exported.
 - **Antigravity:** its data format was worked out from local data, so it is the source most likely to break after an app update.
 - **Images:** they are not embedded in exports; they are marked "[Image]" (「[圖片]」 in Chinese).
-- **Export count:** one conversation per export.
+- Each export can span multiple projects in a single app.
 - **Interface language:** Simplified Chinese and languages other than the seven above are not available. With System chosen, the app shows English when none of your preferred languages is supported.
 - **Notarization:** the app is not notarized by Apple, so the first launch has to be allowed by hand; see [First launch](#first-launch).
 
@@ -517,6 +545,7 @@ Sources/SessionHistoryCore       Sources, data model and exporters (no UI, testa
 Sources/SessionHistoryUI         SwiftUI interface, icon drawing and switching
 Sources/SessionHistoryExporter   App entry point
 Tests/SessionHistoryCoreTests    Unit tests (Swift Testing)
+Tests/SessionHistoryUITests      Project expansion, selection, refresh and export tests
 scripts/build_app.sh             Builds the .app; --install installs it to /Applications
 scripts/app_copies.sh            Shared by the build and packaging scripts: deletes staged apps, checks for other registered copies
 scripts/package_release.sh       Signs the built .app, packs it into the release ZIP and prints its SHA-256
@@ -541,6 +570,7 @@ open Package.swift
 ```
 
 - `open Package.swift` opens the whole project in Xcode, where SwiftUI previews work.
+- Run `SESSION_EXPORTER_STRESS_TEST=1 swift test --filter BatchExporterTests` to export 51 synthetic conversations into a temporary JSON file of about 420 MiB. The test reports the initial worker limit, export size and peak memory usage of the test process.
 - **Adding a source:** implement the `SessionSource` protocol (`listSessions()` and `loadTranscript(for:)`), then add it to `AppModel.defaultSources()`.
 - **Changing an icon:** after editing `Sources/SessionHistoryUI/Icons/AppIconArtwork.swift`, run `scripts/render_icons.sh` to update the bundled icon and the previews.
 - **Interface text:** every piece of text is written with `tr("中文", "English")`, which keeps Chinese and English together (defined in `Sources/SessionHistoryCore/Support/Localization.swift`). Spanish, German, French, Japanese and Korean are in `Translations.swift` in the same folder, looked up by the English text, with inserted values written as `{1}`, `{2}`. Change all seven languages when you add or edit text; a test fails when one is missing.
