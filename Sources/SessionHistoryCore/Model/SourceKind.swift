@@ -11,6 +11,15 @@ public enum SourceKind: String, CaseIterable, Codable, Sendable, Identifiable {
 
     public var id: String { rawValue }
 
+    /// Stable across interface languages and independent of the reader's name.
+    public var appName: String {
+        switch self {
+        case .codex: "ChatGPT"
+        case .claudeCode: "Claude"
+        case .antigravity: "Antigravity"
+        }
+    }
+
     /// Name shown in the sidebar.
     public var displayName: String {
         switch self {

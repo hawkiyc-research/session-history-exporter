@@ -78,7 +78,8 @@ public struct CodexSource: SessionSource {
                    \(column("created_at_ms", or: "created_at * 1000")),
                    \(column("updated_at_ms", or: "updated_at * 1000")),
                    archived, \(columns.contains("model") ? "model" : "NULL"),
-                   \(column("recency_at_ms", or: "updated_at * 1000")) AS recency
+                   \(column("recency_at_ms", or: "updated_at * 1000")) AS recency,
+                   \(columns.contains("project_id") ? "project_id" : "NULL")
             FROM threads
             WHERE source NOT LIKE '{"subagent"%'
               \(columns.contains("preview") ? "AND preview <> ''" : "")
@@ -86,6 +87,7 @@ public struct CodexSource: SessionSource {
             ORDER BY recency DESC
             """
         let indexedNames = Self.indexedNames(in: root)
+        let projects = try CodexProjects(state: db, root: root)
         var sessions: [SessionSummary] = []
         try db.query(sql) { row in
             guard let id = row.string(0) else { return }
@@ -100,6 +102,7 @@ public struct CodexSource: SessionSource {
                 sessionID: id,
                 title: title.isEmpty ? tr("（無標題）", "(Untitled)") : title,
                 workspace: row.string(3),
+                project: projects.project(thread: id, id: row.string(9), workspace: row.string(3)),
                 createdAt: row.int64(4).map(Date.init(milliseconds:)),
                 // Codex sorts and dates its sidebar by recency (last interaction), not by updated_at,
                 // which also moves when Codex rewrites metadata in the background.

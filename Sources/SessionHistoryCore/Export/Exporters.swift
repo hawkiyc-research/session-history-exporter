@@ -22,13 +22,40 @@ public enum Exporters {
         format: ExportFormat,
         exportedAt: Date = Date()
     ) -> String {
+        let cleaned = fileComponent(session.title)
+        let base = cleaned.isEmpty ? session.sessionID : String(cleaned.prefix(80))
+        return "\(base)_\(ExportDateFormat.fileStamp(exportedAt)).\(format.fileExtension)"
+    }
+
+    /// A single checked conversation always uses its original naming rule, even
+    /// when it was selected with a project or app checkbox.
+    public static func suggestedFileName(
+        for sessions: [SessionSummary],
+        format: ExportFormat,
+        exportedAt: Date = Date()
+    ) -> String? {
+        guard let first = sessions.first, sessions.allSatisfy({ $0.source == first.source }) else { return nil }
+        if sessions.count == 1 {
+            return suggestedFileName(for: first, format: format, exportedAt: exportedAt)
+        }
+        var base = first.source.appName
+        let project = first.project
+        if sessions.allSatisfy({ $0.project.id == project.id }) {
+            let name = fileComponent(project.name)
+            if !name.isEmpty { base += "_\(name.prefix(80))" }
+        }
+        let suffix = "_\(ExportDateFormat.fileStamp(exportedAt)).\(format.fileExtension)"
+        // Leave the timestamp intact even for long multibyte folder names.
+        while base.utf8.count + suffix.utf8.count > 255 { base.removeLast() }
+        return base + suffix
+    }
+
+    private static func fileComponent(_ name: String) -> String {
         let forbidden = CharacterSet(charactersIn: "/\\:?%*|\"<>\n\r\t")
-        let cleaned = session.title
+        return name
             .components(separatedBy: forbidden)
             .joined(separator: "_")
             .trimmingCharacters(in: .whitespaces)
-        let base = cleaned.isEmpty ? session.sessionID : String(cleaned.prefix(80))
-        return "\(base)_\(ExportDateFormat.fileStamp(exportedAt)).\(format.fileExtension)"
     }
 }
 

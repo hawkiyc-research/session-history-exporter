@@ -12,6 +12,9 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
     public var title: String
     /// Project / working directory the conversation belongs to, if known.
     public var workspace: String?
+    /// An explicit assignment takes precedence over the working directory.
+    private let assignedProject: SessionProject?
+    public var project: SessionProject { assignedProject ?? .fromWorkspace(workspace, source: source) }
     public var createdAt: Date?
     /// Last activity, the date the source app sorts its sidebar by.
     public var updatedAt: Date?
@@ -26,6 +29,7 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
         sessionID: String,
         title: String,
         workspace: String? = nil,
+        project: SessionProject? = nil,
         createdAt: Date? = nil,
         updatedAt: Date? = nil,
         isArchived: Bool = false,
@@ -36,6 +40,7 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
         self.sessionID = sessionID
         self.title = title
         self.workspace = workspace
+        self.assignedProject = project
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.isArchived = isArchived
