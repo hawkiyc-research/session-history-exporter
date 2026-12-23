@@ -27,5 +27,9 @@ let package = Package(
             name: "SessionHistoryCoreTests",
             dependencies: ["SessionHistoryCore"]
         ),
+        .testTarget(
+            name: "SessionHistoryUITests",
+            dependencies: ["SessionHistoryUI", "SessionHistoryCore"]
+        ),
     ]
 )

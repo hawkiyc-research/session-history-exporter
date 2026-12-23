@@ -15,11 +15,14 @@ struct MessageSelectionView: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.selectedSession == nil {
+        if model.isBatch {
+            BatchSelectionView(sessions: model.selectedSessions)
+        } else if model.selectedSession == nil {
             ContentUnavailableView(
                 tr("尚未選擇對話", "No Conversation Selected"),
                 systemImage: "checklist",
-                description: Text(tr("在中間的清單選擇一段對話，就可以在這裡勾選要匯出的訊息。", "Choose a conversation in the middle list, then check the messages to export here."))
+                description: Text(tr("點專案名稱展開清單，再點一段對話挑選問答。勾選 App、專案或多段對話可整批匯出。",
+                                     "Expand a project and open a conversation to choose messages. Check an app, a project or multiple conversations to export them together."))
             )
         } else {
             switch model.transcriptState {
@@ -36,15 +39,70 @@ struct MessageSelectionView: View {
                 VStack(spacing: 0) {
                     TranscriptHeader(transcript: transcript)
                     QuickSelectionBar()
+                        .disabled(model.isExporting)
                     Divider()
                     List(transcript.blocks) { block in
                         BlockRow(block: block)
                     }
                     .listStyle(.inset)
+                    .disabled(model.isExporting)
                     Divider()
                     ExportFooter(total: transcript.blocks.count)
                 }
             }
+        }
+    }
+}
+
+/// Shows the actual export order even when search or disclosure hides a checked row.
+private struct BatchSelectionView: View {
+    @Environment(AppModel.self) private var model
+    let sessions: [SessionSummary]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(tr("已選取 \(sessions.count) 段對話", "\(sessions.count) conversations selected"))
+                        .font(.title3.weight(.semibold))
+                    Spacer()
+                    Button(tr("清除選取", "Clear Selection")) { model.clearSessionSelection() }
+                        .disabled(model.isExporting)
+                }
+                Label(tr("將合併為一個檔案，包含所有問答、推理、工具輸出、檔案修改、子代理與系統訊息，不限長度。",
+                         "One file will include all messages, reasoning, tool output, file changes, sub-agents and system messages without length limits."),
+                      systemImage: "info.circle")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            Divider()
+            List(sessions) { session in
+                HStack(spacing: 10) {
+                    SessionCheckbox(session: session)
+                        .disabled(model.isExporting)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(session.title).fontWeight(.medium).lineLimit(2)
+                        HStack(spacing: 10) {
+                            Label(session.project.name, systemImage: "folder")
+                                .lineLimit(1)
+                                .help(session.workspace ?? session.project.name)
+                            if let date = session.updatedAt ?? session.createdAt {
+                                Text(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened,
+                                                                     locale: AppLanguage.current.locale)))
+                            }
+                            if session.isArchived { Text(tr("已封存", "Archived")) }
+                        }
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                    }
+                }
+                .padding(.vertical, 5)
+            }
+            .listStyle(.inset)
+            Divider()
+            ExportFooter(total: sessions.count)
         }
     }
 }

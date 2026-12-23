@@ -18,10 +18,12 @@ public struct RootView: View {
     public var body: some View {
         NavigationSplitView {
             SourceSidebar()
-                .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
+                .disabled(model.isExporting)
+                .navigationSplitViewColumnWidth(min: 222, ideal: 252, max: 320)
         } content: {
             // Column widths are set on each column's root view.
             SessionListView()
+                .disabled(model.isExporting)
                 .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 520)
         } detail: {
             MessageSelectionView()
@@ -41,11 +43,10 @@ public struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.refresh(automatic: true) }
         }
-        .onChange(of: model.selectedSource) {
-            // A session id from another source would never match; start fresh.
-            model.selectedSessionID = nil
-            model.searchText = ""
-            model.saveSelectedSource()
+        // A source's metadata load can finish and be cached after navigating away.
+        // The model coalesces repeated requests while it is in flight.
+        .onChange(of: model.selectedSource, initial: true) {
+            Task { await model.loadSessionsForSelectedSource() }
         }
     }
 }
@@ -55,12 +56,21 @@ struct SourceSidebar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        // @Bindable turns the observable model into bindings such as $model.selectedSource.
-        @Bindable var model = model
-        List(SourceKind.allCases, selection: $model.selectedSource) { kind in
-            HStack {
-                Label(kind.displayName, systemImage: kind.systemImage)
-                Spacer()
+        let selection = Binding(get: { model.selectedSource }, set: { if let kind = $0 { model.selectedSource = kind } })
+        List(SourceKind.allCases, selection: selection) { kind in
+            HStack(spacing: 7) {
+                ScopeCheckbox(state: model.appCheckState(kind), name: kind.displayName) { checked in
+                    model.setApp(kind, checked: checked)
+                    if checked && model.sessionCount(for: kind) == nil {
+                        Task { await model.loadSessionsForSelectedSource() }
+                    }
+                }
+                .disabled(model.sessionCount(for: kind) == 0)
+                Image(systemName: kind.systemImage)
+                    .foregroundStyle(.tint)
+                    .frame(width: 18)
+                Text(kind.displayName).lineLimit(1)
+                Spacer(minLength: 0)
                 if let count = model.sessionCount(for: kind) {
                     Text("\(count)")
                         .foregroundStyle(.secondary)
@@ -70,5 +80,26 @@ struct SourceSidebar: View {
             .tag(kind)
         }
         .navigationTitle(tr("來源", "Sources"))
+    }
+}
+
+/// Two representative values suffice for SwiftUI's native mixed checkbox.
+/// Updating the whole scope once avoids a UI mutation per conversation.
+struct ScopeCheckbox: View {
+    let state: CheckState
+    let name: String
+    let setChecked: (Bool) -> Void
+
+    var body: some View {
+        let value = Binding(get: { state == .on }, set: { setChecked(state == .mixed || $0) })
+        let bindings = state == .mixed ? [value, .constant(true)] : [value]
+        let label = tr("選取「\(name)」的所有對話，包含已封存及篩選隱藏的對話",
+                       "Select all conversations in \(name), including archived and filtered conversations")
+        Toggle(sources: bindings, isOn: \.self) {
+            Text(label)
+        }
+        .labelsHidden()
+        .toggleStyle(.checkbox)
+        .help(label)
     }
 }

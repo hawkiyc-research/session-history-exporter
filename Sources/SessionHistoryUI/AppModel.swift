@@ -16,7 +16,7 @@ enum LoadState<Value> {
 
 /// Result of the last export, shown in the footer.
 enum ExportResult: Equatable {
-    case success(URL)
+    case success(URL, warnings: Int)
     case failure(String)
 }
 
@@ -44,11 +44,33 @@ final class AppModel {
     @ObservationIgnored private let defaults: UserDefaults
     private static let optionsKey = "exportOptions"
     private static let sourceKey = "selectedSource"
+    private static let expansionKey = "expandedSessionProjects"
 
-    var selectedSource: SourceKind?
+    var selectedSource: SourceKind? {
+        didSet {
+            guard selectedSource != oldValue else { return }
+            clearSessionSelection()
+            searchText = ""
+            defaults.set(selectedSource?.rawValue, forKey: Self.sourceKey)
+        }
+    }
     private(set) var sessionStates: [SourceKind: LoadState<[SessionSummary]>] = [:]
-    var selectedSessionID: SessionSummary.ID?
-    var searchText = ""
+    private(set) var checkedSessionIDs: Set<SessionSummary.ID> = [] {
+        didSet {
+            guard checkedSessionIDs != oldValue else { return }
+            transcriptState = .idle
+            selectedBlockIDs = []
+            expandedBlockIDs = []
+            selectionAnchor = nil
+            exportResult = nil
+        }
+    }
+    private var checkAllWhenLoaded = false
+    private var expandedProjects: Set<SessionProject.ID>
+    private var collapsedSearchResults: Set<SessionProject.ID> = []
+    var searchText = "" {
+        didSet { if searchText != oldValue { collapsedSearchResults = [] } }
+    }
     var showArchived = true
     private(set) var isRefreshing = false
 
@@ -60,11 +82,13 @@ final class AppModel {
 
     var options: ExportOptions
     private(set) var isExporting = false
+    private(set) var exportedCount = 0
     var exportResult: ExportResult?
 
     init(sources: [any SessionSource] = AppModel.defaultSources(), defaults: UserDefaults = .standard) {
         self.sources = Dictionary(uniqueKeysWithValues: sources.map { ($0.kind, $0) })
         self.defaults = defaults
+        expandedProjects = Set(defaults.stringArray(forKey: Self.expansionKey) ?? [])
         selectedSource = defaults.string(forKey: Self.sourceKey).flatMap(SourceKind.init(rawValue:)) ?? .codex
         if let data = defaults.data(forKey: Self.optionsKey),
            let saved = try? JSONDecoder().decode(ExportOptions.self, from: data) {
@@ -88,25 +112,84 @@ final class AppModel {
         sessionStates[kind]?.value?.count
     }
 
-    /// Sessions of the selected source after the archive toggle and the search filter.
-    var visibleSessions: [SessionSummary] {
-        let all = sessionState.value ?? []
-        let query = searchText.trimmingCharacters(in: .whitespaces)
-        return all.filter { session in
-            (showArchived || !session.isArchived)
-                && (query.isEmpty
-                    || session.title.localizedCaseInsensitiveContains(query)
-                    || (session.workspace ?? "").localizedCaseInsensitiveContains(query))
+    private var query: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var visibleGroups: [SessionGroup] {
+        SessionGroup.groups(in: sessionState.value ?? [], query: query, showArchived: showArchived)
+    }
+
+    func isExpanded(_ project: SessionProject) -> Bool {
+        query.isEmpty ? expandedProjects.contains(project.id) : !collapsedSearchResults.contains(project.id)
+    }
+
+    func toggleProject(_ project: SessionProject) {
+        // Search reveals its matches temporarily. Clearing it restores the saved outline.
+        if query.isEmpty {
+            expandedProjects.formSymmetricDifference([project.id])
+            defaults.set(expandedProjects.sorted(), forKey: Self.expansionKey)
+        } else {
+            collapsedSearchResults.formSymmetricDifference([project.id])
         }
     }
+
+    var selectedSessions: [SessionSummary] {
+        (sessionState.value ?? []).filter { checkedSessionIDs.contains($0.id) }
+    }
+
+    var isBatch: Bool { checkedSessionIDs.count > 1 }
+    var selectedSessionID: SessionSummary.ID? { checkedSessionIDs.count == 1 ? checkedSessionIDs.first : nil }
 
     var selectedSession: SessionSummary? {
         guard let selectedSessionID else { return nil }
         return sessionState.value?.first { $0.id == selectedSessionID }
     }
 
+    func appCheckState(_ kind: SourceKind) -> CheckState {
+        guard kind == selectedSource else { return .off }
+        if checkAllWhenLoaded { return .on }
+        return CheckState(sessionState.value ?? [], checked: checkedSessionIDs)
+    }
+
+    /// The app checkbox also navigates to the source. Fulfill a request for
+    /// an unread source after loading unless the user has already switched away.
+    func setApp(_ kind: SourceKind, checked: Bool) {
+        selectedSource = kind
+        checkAllWhenLoaded = checked && sessionState.value == nil
+        checkedSessionIDs = checked ? Set((sessionState.value ?? []).map(\.id)) : []
+    }
+
+    func clearSessionSelection() {
+        checkAllWhenLoaded = false
+        checkedSessionIDs = []
+    }
+
+    func setSessions(_ sessions: [SessionSummary], checked: Bool) {
+        let ids = sessions.lazy.filter { [selectedSource] in $0.source == selectedSource }.map(\.id)
+        if checked { checkedSessionIDs.formUnion(ids) }
+        else { checkedSessionIDs.subtract(ids) }
+    }
+
+    /// A title click preserves one-click browsing. Use the adjacent checkboxes
+    /// to add or remove conversations without replacing the selection.
+    func openSession(_ session: SessionSummary) {
+        guard session.source == selectedSource else { return }
+        checkedSessionIDs = [session.id]
+    }
+
+    private func updateList(_ sessions: [SessionSummary], for kind: SourceKind) {
+        sessionStates[kind] = .loaded(sessions)
+        guard kind == selectedSource else { return }
+        if checkAllWhenLoaded {
+            setApp(kind, checked: true)
+        } else {
+            // Refresh never silently adds new conversations to the export.
+            checkedSessionIDs.formIntersection(sessions.map(\.id))
+        }
+    }
+
     func loadSessionsForSelectedSource(force: Bool = false) async {
         guard let kind = selectedSource else { return }
+        if case .loading = sessionStates[kind] { return }
         if !force, let state = sessionStates[kind] {
             switch state {
             case .loaded, .loading: return
@@ -114,13 +197,15 @@ final class AppModel {
             }
         }
         guard let source = sources[kind] else {
+            checkAllWhenLoaded = false
             sessionStates[kind] = .failed(tr("找不到這個來源的讀取模組。", "No reader is available for this source."))
             return
         }
         sessionStates[kind] = .loading
         do {
-            sessionStates[kind] = .loaded(try await source.listSessions())
+            updateList(try await source.listSessions(), for: kind)
         } catch {
+            if kind == selectedSource { checkAllWhenLoaded = false }
             sessionStates[kind] = .failed(error.localizedDescription)
         }
     }
@@ -130,7 +215,7 @@ final class AppModel {
     /// - Parameter automatic: true when the app does this by itself (the user came back to its
     ///   window); a failure then leaves the current list alone instead of replacing it.
     func refresh(automatic: Bool = false) async {
-        guard let kind = selectedSource, let source = sources[kind], !isRefreshing else { return }
+        guard let kind = selectedSource, let source = sources[kind], !isRefreshing, !isExporting else { return }
         guard sessionStates[kind]?.value != nil else {
             // Nothing on screen yet (or the last attempt failed): a normal load.
             if !automatic { await loadSessionsForSelectedSource(force: true) }
@@ -139,14 +224,17 @@ final class AppModel {
         isRefreshing = true
         defer { isRefreshing = false }
         do {
-            sessionStates[kind] = .loaded(try await source.listSessions())
+            let sessions = try await source.listSessions()
+            guard !isExporting else { return }
+            updateList(sessions, for: kind)
         } catch {
-            if !automatic { sessionStates[kind] = .failed(error.localizedDescription) }
+            if !automatic && !isExporting {
+                if kind == selectedSource { clearSessionSelection() }
+                sessionStates[kind] = .failed(error.localizedDescription)
+            }
             return
         }
-        if selectedSource == kind, selectedSessionID != nil, selectedSession == nil {
-            selectedSessionID = nil // deleted in the source app
-        }
+        guard kind == selectedSource else { return }
         await reloadOpenTranscript()
     }
 
@@ -158,7 +246,7 @@ final class AppModel {
             switch state {
             case .loaded:
                 if let fresh = try? await source.listSessions() {
-                    sessionStates[kind] = .loaded(fresh)
+                    updateList(fresh, for: kind)
                 }
             case .failed:
                 sessionStates[kind] = nil
@@ -176,10 +264,6 @@ final class AppModel {
     var transcript: Transcript? { transcriptState.value }
 
     func loadSelectedTranscript() async {
-        selectedBlockIDs = []
-        expandedBlockIDs = []
-        selectionAnchor = nil
-        exportResult = nil
         guard let session = selectedSession, let source = sources[session.source] else {
             transcriptState = .idle
             return
@@ -188,12 +272,14 @@ final class AppModel {
         do {
             let transcript = try await source.loadTranscript(for: session)
             try Task.checkCancellation()
+            guard selectedSessionID == session.id else { return }
             transcriptState = .loaded(transcript)
             // Like the browser extension: everything starts selected.
             selectedBlockIDs = Set(transcript.blocks.map(\.id))
         } catch is CancellationError {
             // A newer selection replaced this load.
         } catch {
+            guard !Task.isCancelled, selectedSessionID == session.id else { return }
             transcriptState = .failed(error.localizedDescription)
         }
     }
@@ -263,35 +349,51 @@ final class AppModel {
 
     // MARK: - Export
 
-    func saveSelectedSource() {
-        defaults.set(selectedSource?.rawValue, forKey: Self.sourceKey)
-    }
-
     func saveOptions() {
         if let data = try? JSONEncoder().encode(options) {
             defaults.set(data, forKey: Self.optionsKey)
         }
     }
 
-    /// Builds the file off the main thread and writes it to `url`. `exportedAt` is the time
+    var canExport: Bool {
+        guard !isExporting, sessionState.value != nil else { return false }
+        if isBatch { return true }
+        return transcript != nil && transcript?.session.id == selectedSessionID && !selectedBlockIDs.isEmpty
+    }
+
+    /// Builds the file off the main thread and writes it to the chosen URL. The export date is the time
     /// shown in the file; pass the one used for the suggested file name so the two match.
     func export(to url: URL, exportedAt: Date = Date()) async {
-        guard let transcript else { return }
-        let selected = selectedBlockIDs
-        let options = options
+        guard canExport, let kind = selectedSource, let source = sources[kind] else { return }
         isExporting = true
+        exportedCount = 0
+        exportResult = nil
         defer { isExporting = false }
         do {
-            let data = try await Task.detached(priority: .userInitiated) {
-                let document = ExportDocument(
-                    transcript: transcript, selectedBlockIDs: selected, options: options, exportedAt: exportedAt
-                )
-                return try Exporters.exporter(for: options.format).export(document)
-            }.value
-            try data.write(to: url, options: .atomic)
-            exportResult = .success(url)
+            if isBatch {
+                let warnings = try await BatchExporter.write(selectedSessions, from: source, to: url,
+                                                              format: options.format, exportedAt: exportedAt) { count in
+                    await MainActor.run { self.exportedCount = count }
+                }
+                exportResult = .success(url, warnings: warnings)
+            } else if let transcript {
+                try await Self.writeSingle(transcript, selected: selectedBlockIDs, options: options,
+                                           to: url, exportedAt: exportedAt)
+                exportResult = .success(url, warnings: 0)
+            }
+        } catch is CancellationError {
+            exportResult = nil
         } catch {
             exportResult = .failure(error.localizedDescription)
         }
+    }
+
+    private nonisolated static func writeSingle(_ transcript: Transcript, selected: Set<Int>,
+                                                options: ExportOptions, to url: URL, exportedAt: Date) async throws {
+        let document = ExportDocument(transcript: transcript, selectedBlockIDs: selected,
+                                      options: options, exportedAt: exportedAt)
+        let data = try Exporters.exporter(for: options.format).export(document)
+        try Task.checkCancellation()
+        try data.write(to: url, options: .atomic)
     }
 }

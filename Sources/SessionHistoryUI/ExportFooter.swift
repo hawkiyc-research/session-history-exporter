@@ -7,21 +7,34 @@ import SessionHistoryCore
 struct ExportFooter: View {
     @Environment(AppModel.self) private var model
     let total: Int
+    @State private var exportTask: Task<Void, Never>?
 
     var body: some View {
         @Bindable var model = model
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
-                Toggle(isOn: allSelected) {
-                    Text("\(model.selectedBlockIDs.count) / \(total)")
-                        .monospacedDigit()
+                if model.isBatch {
+                    if model.isExporting {
+                        ProgressView(value: Double(model.exportedCount), total: Double(total))
+                            .frame(maxWidth: 150)
+                        Text("\(model.exportedCount) / \(total)").monospacedDigit()
+                    } else if let source = model.selectedSource {
+                        Label(source.appName, systemImage: source.systemImage)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Toggle(isOn: allSelected) {
+                        Text("\(model.selectedBlockIDs.count) / \(total)")
+                            .monospacedDigit()
+                    }
+                    .toggleStyle(.checkbox)
+                    .help(tr("全選或全不選", "Select all or none"))
+                    .disabled(model.isExporting)
                 }
-                .toggleStyle(.checkbox)
-                .help(tr("全選或全不選", "Select all or none"))
 
                 Spacer()
 
-                ContentOptionsMenu()
+                if !model.isBatch { ContentOptionsMenu().disabled(model.isExporting) }
 
                 Picker(tr("格式", "Format"), selection: $model.options.format) {
                     ForEach(ExportFormat.allCases) { format in
@@ -29,19 +42,24 @@ struct ExportFooter: View {
                     }
                 }
                 .fixedSize()
+                .disabled(model.isExporting)
 
-                Button {
-                    Task { await chooseDestinationAndExport() }
-                } label: {
-                    if model.isExporting {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text(tr("匯出…", "Export…"))
+                if model.isBatch && model.isExporting {
+                    Button(tr("取消", "Cancel")) { exportTask?.cancel() }
+                } else {
+                    Button {
+                        exportTask = Task { await chooseDestinationAndExport() }
+                    } label: {
+                        if model.isExporting {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text(tr("匯出…", "Export…"))
+                        }
                     }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!model.canExport)
+                    .keyboardShortcut("e", modifiers: .command)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(model.selectedBlockIDs.isEmpty || model.isExporting)
-                .keyboardShortcut("e", modifiers: .command)
             }
             if let result = model.exportResult {
                 ExportResultLine(result: result)
@@ -49,6 +67,7 @@ struct ExportFooter: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .onDisappear { exportTask?.cancel() }
     }
 
     private var allSelected: Binding<Bool> {
@@ -59,11 +78,12 @@ struct ExportFooter: View {
     }
 
     private func chooseDestinationAndExport() async {
-        guard let session = model.selectedSession else { return }
         let format = model.options.format
         let exportedAt = Date()
+        guard model.canExport, let name = Exporters.suggestedFileName(for: model.selectedSessions,
+                                                                     format: format, exportedAt: exportedAt) else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = Exporters.suggestedFileName(for: session, format: format, exportedAt: exportedAt)
+        panel.nameFieldStringValue = name
         if let type = UTType(filenameExtension: format.fileExtension) {
             panel.allowedContentTypes = [type]
         }
@@ -133,7 +153,7 @@ private struct ExportResultLine: View {
 
     var body: some View {
         switch result {
-        case .success(let url):
+        case .success(let url, let warnings):
             HStack(spacing: 8) {
                 Label(tr("已匯出：\(url.lastPathComponent)", "Exported: \(url.lastPathComponent)"), systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
@@ -144,6 +164,12 @@ private struct ExportResultLine: View {
                 .buttonStyle(.link)
             }
             .font(.caption)
+            if warnings > 0 {
+                Label(tr("有 \(warnings) 段對話含讀取提示，詳見匯出檔。", "See the exported file for warnings about \(warnings) conversations."),
+                      systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
         case .failure(let message):
             Label(tr("匯出失敗：\(message)", "Export failed: \(message)"), systemImage: "xmark.octagon.fill")
                 .foregroundStyle(.red)
