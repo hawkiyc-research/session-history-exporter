@@ -39,20 +39,25 @@ public struct MessageBlock: Identifiable, Sendable, Equatable {
         let raw = source.map { entry -> String in
             if entry.category == .message { return entry.preview ?? entry.text }
             // A block without a message (an error, a sub-agent): its title plus the first line of its text.
-            let detail = entry.text.split(whereSeparator: \.isNewline)
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .first(where: { !$0.isEmpty })
-            switch (entry.title, detail) {
-            case (let title?, let detail?) where entry.category == .system: return tr("\(title)：\(detail)", "\(title): \(detail)")
-            case (let title?, _): return title
-            default: return entry.text
+            guard let title = entry.title else { return entry.text }
+            if entry.category == .system, let detail = Self.firstNonEmptyLine(entry.text) {
+                return tr("\(title)：\(detail)", "\(title): \(detail)")
             }
+            return title
         } ?? ""
-        let line = raw
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first(where: { !$0.isEmpty }) ?? ""
-        return Self.stripInlineMarkdown(line)
+        return Self.stripInlineMarkdown(Self.firstNonEmptyLine(raw) ?? "")
+    }
+
+    // Stop at the first useful line, even for multi-megabyte tool output.
+    private static func firstNonEmptyLine(_ text: String) -> String? {
+        var rest = text[...]
+        while !rest.isEmpty {
+            let line = rest.prefix { !$0.isNewline }
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty { return trimmed }
+            rest = rest[line.endIndex...].dropFirst()
+        }
+        return nil
     }
 
     /// Removes the Markdown markers that make a one-line preview hard to read
@@ -77,7 +82,7 @@ public struct MessageBlock: Identifiable, Sendable, Equatable {
             if entry.isUserMessage {
                 turn += 1
                 blocks.append(MessageBlock(id: blocks.count, kind: .question, turn: turn, entries: [entry]))
-            } else if let last = blocks.last, last.kind == .answer {
+            } else if blocks.last?.kind == .answer {
                 blocks[blocks.count - 1].entries.append(entry)
             } else {
                 blocks.append(MessageBlock(id: blocks.count, kind: .answer, turn: turn, entries: [entry]))
@@ -108,22 +113,42 @@ public enum BlockSelection {
     /// Number of leading blocks that are the same rows in both versions of a conversation.
     /// Rows are compared by kind and first entry, so an answer that grew is still the same row.
     public static func unchangedPrefix(of old: [MessageBlock], in new: [MessageBlock]) -> Int {
-        zip(old, new).prefix { $0.kind == $1.kind && $0.entries.first?.id == $1.entries.first?.id }.count
+        var count = 0
+        for (previous, current) in zip(old, new) {
+            guard previous.kind == current.kind, previous.entries.first?.id == current.entries.first?.id else { break }
+            count += 1
+        }
+        return count
     }
 
     /// Checked rows after the conversation was read again. Known rows keep their state. A new row
     /// follows the choice made so far: it is checked when every known row of its kind is checked
     /// (so "All", "Questions Only", "Answers Only" and "None" stay what they were).
     public static func carryOver(_ selected: Set<Int>, from old: [MessageBlock], to new: [MessageBlock]) -> Set<Int> {
+        refreshedSelection(selected, from: old, to: new).selected
+    }
+
+    /// Expansion and range selection use the same prefix as the checkboxes.
+    package static func refreshedSelection(_ selected: Set<Int>, from old: [MessageBlock], to new: [MessageBlock])
+        -> (selected: Set<Int>, known: Int) {
         let known = unchangedPrefix(of: old, in: new)
-        var result = Set(new[..<known].map(\.id)).intersection(selected)
-        let everythingChecked = old.allSatisfy { selected.contains($0.id) }
-        for block in new[known...] {
-            let sameKind = old.filter { $0.kind == block.kind }
-            let checked = sameKind.isEmpty ? everythingChecked : sameKind.allSatisfy { selected.contains($0.id) }
-            if checked { result.insert(block.id) }
+        var result = Set<Int>()
+        result.reserveCapacity(selected.count)
+        for block in new.prefix(known) where selected.contains(block.id) {
+            result.insert(block.id)
         }
-        return result
+        guard known < new.count else { return (result, known) }
+
+        // Calculate each kind's default once for the entire suffix.
+        var allChecked: [MessageBlock.Kind: Bool] = [:]
+        for block in old {
+            allChecked[block.kind] = (allChecked[block.kind] ?? true) && selected.contains(block.id)
+        }
+        let fallback = !allChecked.values.contains(false)
+        for block in new[known...] where allChecked[block.kind] ?? fallback {
+            result.insert(block.id)
+        }
+        return (result, known)
     }
 
     /// Sets every block from `anchor` to `target` (inclusive, in list order) to `selected`.

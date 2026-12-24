@@ -5,10 +5,17 @@ import SessionHistoryCore
 @testable import SessionHistoryUI
 
 private actor TestSource: SessionSource {
+    enum Read: Equatable {
+        case list
+        case transcript(String)
+    }
+
     let kind: SourceKind
     let rootDescription = "fixture"
     private var sessions: [SessionSummary]
     private var addedReply = false
+    private var reads: [Read] = []
+    private var interceptor: (@MainActor @Sendable () async throws -> Void)?
 
     init(kind: SourceKind = .codex) {
         self.kind = kind
@@ -18,8 +25,37 @@ private actor TestSource: SessionSource {
         }
     }
 
-    func listSessions() async throws -> [SessionSummary] { sessions }
+    func takeReads() -> [Read] {
+        defer { reads = [] }
+        return reads
+    }
+
+    /// Simulate a user action or a read failure without timing-dependent sleeps.
+    func onNextRead(_ action: @escaping @MainActor @Sendable () async throws -> Void) {
+        interceptor = action
+    }
+
+    private func record(_ read: Read) async throws {
+        reads.append(read)
+        let action = interceptor
+        interceptor = nil
+        try await action?()
+    }
+
+    func listSessions() async throws -> [SessionSummary] {
+        let snapshot = sessions
+        try await record(.list)
+        return snapshot
+    }
+
+    func addProject() {
+        sessions.append(SessionSummary(source: kind, sessionID: "new", title: "New session", workspace: "/work/New",
+                                       lastMessageAt: Date(timeIntervalSince1970: 100),
+                                       locator: .codex(threadID: "new")))
+    }
+
     func addReply() { addedReply = true }
+    func changeLocator(at index: Int) { sessions[index].locator = .codex(threadID: "resumed") }
     func removeFirst() { sessions.removeFirst() }
     func archiveFirst() { sessions[0].isArchived = true }
     func setMessageTime(_ seconds: TimeInterval, at index: Int) {
@@ -28,6 +64,7 @@ private actor TestSource: SessionSource {
     }
 
     func loadTranscript(for session: SessionSummary) async throws -> Transcript {
+        try await record(.transcript(session.sessionID))
         var entries = [
             TranscriptEntry(id: "q1", role: .user, category: .message, text: "prompt"),
             TranscriptEntry(id: "tool", role: .tool, category: .toolCall, text: "command", output: "uncut output"),
@@ -290,6 +327,188 @@ private actor TestSource: SessionSource {
         }
     }
 
+    @Test(arguments: [false, true])
+    func refreshReadsTheListAndOnlyTheFocusedTranscript(automatic: Bool) async throws {
+        try await withModel { model, source, _ in
+            #expect(await source.takeReads() == [.list])
+            await model.refresh(automatic: automatic)
+            #expect(await source.takeReads() == [.list])
+
+            let group = model.visibleGroups[0]
+            model.openSession(group.sessions[0])
+            await model.loadSelectedTranscript()
+            #expect(await source.takeReads() == [.transcript("0")])
+            model.toggleExpanded(1)
+            model.setSelected(0, false)
+            await source.addReply() // Title and timestamps have not changed.
+            await model.refresh(automatic: automatic)
+            #expect(await source.takeReads() == [.list, .transcript("0")])
+            #expect(model.transcript?.blocks.count == 4)
+            #expect(model.selectedBlockIDs == [1, 3])
+            #expect(model.expandedBlockIDs == [1])
+            model.setSelected(3, false, extendingRange: true)
+            #expect(model.selectedBlockIDs.isEmpty)
+            model.apply(.all)
+
+            await source.addProject()
+            await model.refresh(automatic: automatic)
+            #expect(await source.takeReads() == [.list, .transcript("0")])
+            #expect(model.visibleGroups.first?.project.name == "New")
+            #expect(model.transcript?.session.sessionID == "0")
+            #expect(model.canExport)
+
+            model.setProject(group, checked: true)
+            await model.refresh(automatic: automatic)
+            #expect(await source.takeReads() == [.list])
+            #expect(model.focusedSessionID == nil && model.transcript == nil)
+            #expect(model.selectedSessions.map(\.sessionID) == ["0", "2"])
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: url) }
+            await model.export(to: url)
+            #expect(model.exportResult == .success(url, warnings: 0))
+            let reads = await source.takeReads()
+            #expect(reads.count == 2 && reads.contains(.transcript("0")) && reads.contains(.transcript("2")))
+        }
+    }
+
+    @Test func cachedSourcesRefreshOnlyOnTheirOwnVisit() async throws {
+        try await withModel { _, codex, defaults in
+            let claude = TestSource(kind: .claudeCode)
+            let model = AppModel(sources: [codex, claude], defaults: defaults)
+            #expect(await codex.takeReads() == [.list])
+            await model.loadSessionsForSelectedSource()
+            #expect(await claude.takeReads().isEmpty)
+            model.selectedSource = .claudeCode
+            await model.loadSessionsForSelectedSource()
+            await codex.addProject()
+            await model.refresh()
+            #expect(await claude.takeReads() == [.list, .list])
+            #expect(await codex.takeReads() == [.list])
+
+            model.setApp(.codex, checked: true)
+            await model.loadSessionsForSelectedSource()
+            #expect(await codex.takeReads() == [.list])
+            #expect(model.selectedSessions.count == 5)
+            #expect(model.selectedSessions.first?.sessionID == "new")
+            await model.reloadAfterLanguageChange()
+            #expect(await claude.takeReads().isEmpty)
+            #expect(await codex.takeReads() == [.list])
+        }
+    }
+
+    @Test func sameConversationCanBeExportedAgainWithNewReplies() async throws {
+        try await withModel { model, source, _ in
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: file) }
+            model.options.format = .json
+            model.openSession(model.visibleGroups[0].sessions[0])
+            await model.loadSelectedTranscript()
+            model.apply(.answers)
+            await model.export(to: file)
+            #expect(model.exportResult == .success(file, warnings: 0))
+            let before = try String(contentsOf: file, encoding: .utf8)
+            #expect(!before.contains("new answer"))
+
+            await source.addReply()
+            await model.refresh(automatic: true)
+            await model.export(to: file)
+            #expect(model.exportResult == .success(file, warnings: 0))
+            let after = try String(contentsOf: file, encoding: .utf8)
+            #expect(after.contains("new answer") && !after.contains("new question"))
+            #expect(await source.takeReads() == [.list, .transcript("0"), .list, .transcript("0")])
+        }
+    }
+
+    @Test func foregroundRefreshWaitsForBatchExportAndDoesNotGrowTheSelection() async throws {
+        try await withModel { model, source, _ in
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: file) }
+            model.setApp(.codex, checked: true)
+            await source.onNextRead {
+                #expect(model.isExporting)
+                await source.addProject()
+                await model.refresh(automatic: true)
+                #expect(model.sessionCount(for: .codex) == 4)
+            }
+            await model.export(to: file)
+            #expect(model.exportResult == .success(file, warnings: 0))
+            #expect(model.exportedCount == 4 && model.selectedSessions.count == 4)
+            #expect(model.sessionCount(for: .codex) == 5 && model.appCheckState(.codex) == .mixed)
+            let reads = await source.takeReads()
+            #expect(reads.count == 6 && reads.first == .list && reads.last == .list)
+        }
+    }
+
+    @Test func changedFocusDuringListReadDoesNotTriggerAnotherFullRead() async throws {
+        try await withModel { model, source, _ in
+            let group = model.visibleGroups[0]
+            model.openSession(group.sessions[0])
+            await model.loadSelectedTranscript()
+            await source.changeLocator(at: 2)
+            var click: Task<Void, Never>?
+            await source.onNextRead {
+                #expect(model.isRefreshing && !model.canExport && model.transcript != nil)
+                model.openSession(group.sessions[1])
+                click = Task { await model.loadSelectedTranscript() }
+                await Task.yield()
+            }
+            await model.refresh()
+            await click?.value
+            #expect(await source.takeReads() == [.list, .transcript("0"), .list, .transcript("2")])
+            #expect(model.transcript?.session.sessionID == "2")
+            #expect(model.transcript?.session.locator == .codex(threadID: "resumed"))
+            #expect(model.canExport && !model.isRefreshing)
+        }
+    }
+
+    @Test func staleLoadsCannotReplaceANewerVisitOrSelection() async throws {
+        try await withModel { model, source, _ in
+            await source.onNextRead {
+                model.selectedSource = .claudeCode
+                await source.addProject()
+                model.selectedSource = .codex
+                await Task { await model.loadSessionsForSelectedSource() }.value
+            }
+            await model.refresh()
+            #expect(model.visibleGroups.first?.project.name == "New")
+            #expect(!model.isRefreshing)
+
+            let group = model.visibleGroups[1]
+            model.openSession(group.sessions[0])
+            await source.onNextRead {
+                model.openSession(group.sessions[1])
+                await Task { await model.loadSelectedTranscript() }.value
+            }
+            await model.loadSelectedTranscript()
+            #expect(model.transcript?.session.sessionID == "2")
+            #expect(model.canExport)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func failedRefreshKeepsThePreviewButBlocksStaleExport(failList: Bool) async throws {
+        try await withModel { model, source, _ in
+            model.openSession(model.visibleGroups[0].sessions[0])
+            await model.loadSelectedTranscript()
+            model.apply(.answers)
+            await source.addReply()
+            await source.onNextRead {
+                if failList { throw SourceError.wrongLocator }
+                await source.onNextRead {
+                    #expect(!model.canExport && model.transcript?.blocks.count == 2)
+                    throw SourceError.wrongLocator
+                }
+            }
+            await model.refresh(automatic: true)
+            #expect(model.refreshError != nil && !model.canExport)
+            #expect(model.transcript?.blocks.count == 2 && model.selectedBlockIDs == [1])
+            #expect(model.visibleGroups.count == 3)
+            await model.refresh()
+            #expect(model.canExport && model.refreshError == nil)
+            #expect(model.transcript?.blocks.count == 4 && model.selectedBlockIDs == [1, 3])
+        }
+    }
+
     @Test func refreshCarriesMessageChecksAndPrunesRemovedSessions() async throws {
         try await withModel { model, source, _ in
             let group = model.visibleGroups[0]
@@ -301,9 +520,16 @@ private actor TestSource: SessionSource {
             #expect(model.selectedBlockIDs == [1, 3])
             model.setSessions(group.sessions, checked: true)
             await source.removeFirst()
+            _ = await source.takeReads()
             await model.refresh()
             #expect(model.selectedSession?.sessionID == "2")
-            #expect(!model.canExport && !model.isBatch)
+            #expect(!model.canExport && !model.isBatch && model.focusedSessionID == nil)
+            await model.loadSelectedTranscript()
+            #expect(await source.takeReads() == [.list])
+            model.openSession(group.sessions[1])
+            await model.loadSelectedTranscript()
+            #expect(await source.takeReads() == [.transcript("2")])
+            #expect(model.canExport)
         }
     }
 }

@@ -36,6 +36,14 @@ import Testing
         #expect(MessageBlock.stripInlineMarkdown("見 [說明](https://example.com/a)") == "見 說明")
         #expect(MessageBlock.stripInlineMarkdown("__init__.py 與 3.14 不變") == "__init__.py 與 3.14 不變")
     }
+
+    @Test func previewSkipsWhitespaceAndKeepsFullOutputForExport() {
+        let output = "  \r\n\t\n  **First**  \r\n" + String(repeating: "more output\n", count: 10_000)
+        let entry = TranscriptEntry(id: "tool", role: .tool, category: .toolCall, text: output)
+        let block = MessageBlock(id: 0, kind: .answer, turn: 1, entries: [entry])
+        #expect(block.preview == "First")
+        #expect(block.entries.first?.text == output)
+    }
 }
 
 @Suite struct ExportDocumentTests {
@@ -125,6 +133,16 @@ import Testing
         #expect(refreshed([1, 3]) == [1, 3, 5])                // Answers Only
         #expect(refreshed([]) == [])                           // None
         #expect(refreshed([0, 3]) == [0, 3])                   // a hand-picked choice is left as it is
+    }
+
+    @Test func largeRefreshFollowsTheSameSelectionForAllNewRows() {
+        let ids = (0..<1_000).flatMap { ["q\($0)", "a\($0)"] }
+        let updated = conversation(ids)
+        let previous = Array(updated.prefix(1_000))
+        let answers = Set(previous.indices.filter { !$0.isMultiple(of: 2) })
+        let result = BlockSelection.refreshedSelection(answers, from: previous, to: updated)
+        #expect(result.known == previous.count)
+        #expect(result.selected == Set(updated.indices.filter { !$0.isMultiple(of: 2) }))
     }
 
     @Test func refreshHandlesFirstAnswerGrowingAnswerAndRewind() {

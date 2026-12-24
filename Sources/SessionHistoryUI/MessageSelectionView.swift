@@ -8,7 +8,7 @@ struct MessageSelectionView: View {
 
     var body: some View {
         content
-            .task(id: model.selectedSessionID) {
+            .task(id: model.focusedSessionID) {
                 await model.loadSelectedTranscript()
             }
     }
@@ -17,7 +17,14 @@ struct MessageSelectionView: View {
     private var content: some View {
         if model.isBatch {
             BatchSelectionView(sessions: model.selectedSessions)
-        } else if model.selectedSession == nil {
+        } else if model.focusedSessionID == nil, let session = model.selectedSession {
+            // A batch lost all but one session during refresh. Let the user open it.
+            ContentUnavailableView {
+                Label(session.title, systemImage: "text.bubble")
+            } actions: {
+                Button(tr("開啟對話", "Open Conversation")) { model.openSession(session) }
+            }
+        } else if model.focusedSessionID == nil {
             ContentUnavailableView(
                 tr("尚未選擇對話", "No Conversation Selected"),
                 systemImage: "checklist",
@@ -37,12 +44,13 @@ struct MessageSelectionView: View {
                 }
             case .loaded(let transcript):
                 VStack(spacing: 0) {
-                    TranscriptHeader(transcript: transcript)
+                    TranscriptHeader(session: transcript.session, warnings: transcript.warnings)
                     QuickSelectionBar()
                         .disabled(model.isExporting)
                     Divider()
-                    List(transcript.blocks) { block in
-                        BlockRow(block: block)
+                    // Keep transcript entries out of SwiftUI's view and binding comparisons.
+                    List(transcript.blocks.indices, id: \.self) { index in
+                        BlockRow(index: index)
                     }
                     .listStyle(.inset)
                     .disabled(model.isExporting)
@@ -110,22 +118,23 @@ private struct BatchSelectionView: View {
 }
 
 private struct TranscriptHeader: View {
-    let transcript: Transcript
+    let session: SessionSummary
+    let warnings: [String]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(transcript.session.title)
+            Text(session.title)
                 .font(.title3.weight(.semibold))
                 .lineLimit(2)
             HStack(spacing: 10) {
-                Text(transcript.session.source.displayName)
-                if let workspace = transcript.session.workspace, !workspace.isEmpty {
+                Text(session.source.displayName)
+                if let workspace = session.workspace, !workspace.isEmpty {
                     Text(workspace).lineLimit(1).truncationMode(.middle)
                 }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
-            ForEach(transcript.warnings, id: \.self) { warning in
+            ForEach(warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)

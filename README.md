@@ -154,7 +154,16 @@ scripts/build_app.sh --install
    - **選取兩段以上**時，右欄列出即將匯出的對話。每段會包含本機可讀取的全部問答和附加內容，不限長度。取消勾選至只剩一段，原有的內容選項就會恢復。
 4. **選擇格式並按「匯出…」**（⌘E），選擇存檔位置。批次匯出依右欄順序寫入同一個檔案，可在完成前取消。完成後按「在 Finder 中顯示」即可找到檔案。
 
-「重新整理」（⌘R）或從其他 app 切換回來，會更新清單和目前開啟的對話，保留仍存在的勾選項目。app 會記住來源、專案展開狀態、格式和單段的內容選項。重新開啟時，匯出勾選會清空。
+#### 重新整理
+
+啟動工具或切換左欄來源時，只更新該來源的專案與對話清單。即使先前瀏覽過這個來源，也會重新檢查。點開一段對話時才讀取全文。
+
+從其他 app 切換回來、按「重新整理」或使用 ⌘R，都會更新目前來源的清單，並保留仍存在的勾選項目。
+
+- **已開啟一段對話**時，會再讀取該段的完整內容，即使名稱和時間沒有變動。仍可看到原來的內容，更新完成後即可匯出。
+- **未開啟對話或已勾選多段**時，只更新清單。批次匯出會在確認存檔位置後讀取勾選的對話。若重新整理後只剩一段勾選，點開該段即可挑選問答。
+
+若更新失敗，請按「重新整理」重試。app 會記住來源、專案展開狀態、格式和單段的內容選項。重新開啟時，匯出勾選會清空。
 
 #### 預設檔名
 
@@ -450,7 +459,16 @@ The labels below are those of the English interface (see [Interface language](#i
    - **With two or more conversations selected**, the right column lists the conversations to export. Each includes all locally available questions, answers and details with no length cap. Returning to one conversation restores your content options.
 4. **Choose a format and click Export…** (⌘E), then choose where to save. A batch goes into one file in the order shown on the right. You can cancel before it finishes. Click Show in Finder to reveal the saved file.
 
-Refresh (⌘R) and switching back from another app reload the list and the open conversation, preserving checks for items that still exist. The app remembers the source, expanded projects, format and single-conversation content options. Export selections start empty on each launch.
+#### Refreshing conversations
+
+On launch or when you switch sources in the sidebar, the app updates only that source’s projects and conversation list, even if you visited it earlier. Opening a conversation loads its full contents.
+
+Returning from another app, clicking Refresh and pressing ⌘R all update the current source’s list and keep checks for items that still exist.
+
+- **With one conversation open**, the app also reloads its full contents, even if its title and timestamp are unchanged. The previous contents remain visible until the update finishes and export becomes available.
+- **With no conversation open or multiple conversations checked**, only the list is refreshed. A batch export reads the checked conversations after you confirm the save location. If a refresh leaves only one conversation checked, open it to choose individual messages.
+
+If an update fails, click Refresh to try again. The app remembers the source, expanded projects, format and single-conversation content options. Export selections start empty on each launch.
 
 #### Default file names
 

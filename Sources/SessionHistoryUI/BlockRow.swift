@@ -5,17 +5,26 @@ import SessionHistoryCore
 /// One selectable question / answer row. Clicking the chevron shows the full content.
 struct BlockRow: View {
     @Environment(AppModel.self) private var model
-    let block: MessageBlock
+    // Bindings capture just the row index. Capturing a block would make SwiftUI
+    // compare all of its tool output and sub-agent conversations on refresh.
+    let index: Int
 
-    private var isExpanded: Bool { model.expandedBlockIDs.contains(block.id) }
+    private var isExpanded: Bool { model.expandedBlockIDs.contains(index) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        if let blocks = model.transcript?.blocks, blocks.indices.contains(index) {
+            content(for: blocks[index])
+        }
+    }
+
+    private func content(for block: MessageBlock) -> some View {
+        let preview = block.preview
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Toggle(isOn: Binding(
-                    get: { model.isSelected(block) },
+                    get: { model.selectedBlockIDs.contains(index) },
                     // Reads the Shift key at click time for range selection.
-                    set: { model.setSelected(block, $0, extendingRange: NSEvent.modifierFlags.contains(.shift)) }
+                    set: { model.setSelected(index, $0, extendingRange: NSEvent.modifierFlags.contains(.shift)) }
                 )) {
                     EmptyView()
                 }
@@ -27,20 +36,20 @@ struct BlockRow: View {
                     .foregroundStyle(block.kind == .question ? Color.accentColor : Color.purple)
                     .frame(width: 16)
 
-                Text(title)
+                Text(title(for: block))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .frame(width: Self.titleWidth, alignment: .leading)
 
-                Text(block.preview.isEmpty ? tr("（無文字）", "(No text)") : block.preview)
+                Text(preview.isEmpty ? tr("（無文字）", "(No text)") : preview)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                CategoryBadges(entries: block.entries)
+                CategoryBadges(badges: Badge.all(in: block.entries))
 
                 Button {
-                    model.toggleExpanded(block)
+                    model.toggleExpanded(index)
                 } label: {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .frame(width: 14)
@@ -49,10 +58,10 @@ struct BlockRow: View {
                 .help(isExpanded ? tr("收合", "Collapse") : tr("展開完整內容", "Show full content"))
             }
             .contentShape(Rectangle())
-            .onTapGesture { model.toggleExpanded(block) }
+            .onTapGesture { model.toggleExpanded(index) }
 
             if isExpanded {
-                BlockDetail(entries: block.entries)
+                BlockDetail(blockIndex: index, count: block.entries.count)
                     .padding(.leading, 30)
             }
         }
@@ -69,14 +78,14 @@ struct BlockRow: View {
         }
     }
 
-    private var title: String {
+    private func title(for block: MessageBlock) -> String {
         block.turn > 0 ? "\(block.kind.displayName) \(block.turn)" : block.kind.displayName
     }
 }
 
 /// Small counters such as "工具 12" so long answers can be recognised at a glance.
 private struct CategoryBadges: View {
-    let entries: [TranscriptEntry]
+    let badges: [Badge]
 
     var body: some View {
         // Uses the first version that fits: names where there is room, else symbols, so that
@@ -94,7 +103,7 @@ private struct CategoryBadges: View {
 
     private func row(@ViewBuilder content: @escaping (Badge) -> some View) -> some View {
         HStack(spacing: 4) {
-            ForEach(Badge.all(in: entries), id: \.label) { badge in
+            ForEach(badges, id: \.label) { badge in
                 content(badge)
                     .font(.caption2.monospacedDigit())
                     .lineLimit(1)
@@ -124,9 +133,11 @@ private struct Badge {
             (.fileChange, tr("檔案", "Files"), "doc.text"),
             (.subagent, tr("子代理", "Sub-agents"), "person.2"),
         ]
+        var counts: [ContentCategory: Int] = [:]
+        for entry in entries { counts[entry.category, default: 0] += 1 }
         return kinds.compactMap { category, label, symbol in
-            let count = entries.count { $0.category == category }
-            return count > 0 ? Badge(label: label, symbol: symbol, count: count) : nil
+            guard let count = counts[category] else { return nil }
+            return Badge(label: label, symbol: symbol, count: count)
         }
     }
 }
@@ -134,37 +145,17 @@ private struct Badge {
 /// Read-only preview of a block's entries. Long texts are cut to keep the list responsive;
 /// the export itself always uses the full text.
 private struct BlockDetail: View {
-    let entries: [TranscriptEntry]
+    let blockIndex: Int
+    let count: Int
     private static let maxEntries = 200
-    private static let maxCharacters = 4_000
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(entries.prefix(Self.maxEntries)) { entry in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.headingLabel)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    if !entry.text.isEmpty {
-                        Text(Self.clip(entry.text))
-                            .font(Self.font(for: entry.textStyle))
-                            .textSelection(.enabled)
-                    }
-                    if let output = entry.output, !output.isEmpty {
-                        Text(Self.clip(output))
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    }
-                    if !entry.children.isEmpty {
-                        Text(tr("子代理對話共 \(entry.children.count) 項（匯出時包含完整內容）", "Sub-agent conversation: \(entry.children.count) items (exported in full)"))
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
+            ForEach(0..<min(count, Self.maxEntries), id: \.self) { index in
+                EntryDetail(blockIndex: blockIndex, entryIndex: index)
             }
-            if entries.count > Self.maxEntries {
-                Text(tr("…另有 \(entries.count - Self.maxEntries) 項未顯示（匯出時會包含）", "… \(entries.count - Self.maxEntries) more items not shown (included in the export)"))
+            if count > Self.maxEntries {
+                Text(tr("…另有 \(count - Self.maxEntries) 項未顯示（匯出時會包含）", "… \(count - Self.maxEntries) more items not shown (included in the export)"))
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
@@ -173,9 +164,46 @@ private struct BlockDetail: View {
         .padding(10)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 6))
     }
+}
+
+private struct EntryDetail: View {
+    @Environment(AppModel.self) private var model
+    let blockIndex: Int
+    let entryIndex: Int
+    private static let maxCharacters = 4_000
+
+    var body: some View {
+        if let blocks = model.transcript?.blocks, blocks.indices.contains(blockIndex),
+           blocks[blockIndex].entries.indices.contains(entryIndex) {
+            let entry = blocks[blockIndex].entries[entryIndex]
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.headingLabel)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                if !entry.text.isEmpty {
+                    Text(Self.clip(entry.text))
+                        .font(Self.font(for: entry.textStyle))
+                        .textSelection(.enabled)
+                }
+                if let output = entry.output, !output.isEmpty {
+                    Text(Self.clip(output))
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+                if !entry.children.isEmpty {
+                    Text(tr("子代理對話共 \(entry.children.count) 項（匯出時包含完整內容）", "Sub-agent conversation: \(entry.children.count) items (exported in full)"))
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+    }
 
     private static func clip(_ text: String) -> String {
-        text.count > maxCharacters ? String(text.prefix(maxCharacters)) + tr("\n…（預覽已截斷）", "\n… (preview truncated)") : text
+        guard let end = text.index(text.startIndex, offsetBy: maxCharacters, limitedBy: text.endIndex),
+              end != text.endIndex else { return text }
+        return String(text[..<end]) + tr("\n…（預覽已截斷）", "\n… (preview truncated)")
     }
 
     private static func font(for style: TextStyle) -> Font {

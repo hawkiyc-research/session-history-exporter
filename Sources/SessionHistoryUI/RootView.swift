@@ -48,10 +48,9 @@ public struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.refresh(automatic: true) }
         }
-        // A source's metadata load can finish and be cached after navigating away.
-        // The model coalesces repeated requests while it is in flight.
-        .onChange(of: model.selectedSource, initial: true) {
-            Task { await model.loadSessionsForSelectedSource() }
+        // Revisit a cached source immediately and update just its metadata.
+        .task(id: model.selectedSource) {
+            await model.loadSessionsForSelectedSource()
         }
     }
 }
@@ -65,8 +64,9 @@ struct SourceSidebar: View {
         List(SourceKind.allCases, selection: selection) { kind in
             HStack(spacing: 7) {
                 ScopeCheckbox(state: model.appCheckState(kind), name: kind.displayName) { checked in
+                    let retry = kind == model.selectedSource && model.sessionCount(for: kind) == nil
                     model.setApp(kind, checked: checked)
-                    if checked && model.sessionCount(for: kind) == nil {
+                    if checked && retry {
                         Task { await model.loadSessionsForSelectedSource() }
                     }
                 }

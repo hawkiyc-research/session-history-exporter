@@ -406,6 +406,13 @@ enum Translations {
         "Search names or folders": .init(es: "Buscar nombres o carpetas", de: "Namen oder Ordner suchen", fr: "Rechercher un nom ou un dossier", ja: "名前またはフォルダを検索", ko: "이름 또는 폴더 검색"),
         "Archived": .init(es: "Archivada", de: "Archiviert", fr: "Archivée", ja: "アーカイブ済み", ko: "보관됨"),
         "Refresh": .init(es: "Actualizar", de: "Aktualisieren", fr: "Actualiser", ja: "再読み込み", ko: "새로 고침"),
+        "Refresh failed. Try again before exporting.": .init(
+            es: "No se pudo actualizar. Vuelve a intentarlo antes de exportar.",
+            de: "Aktualisierung fehlgeschlagen. Versuche es vor dem Export erneut.",
+            fr: "Échec de l’actualisation. Réessayez avant d’exporter.",
+            ja: "再読み込みに失敗しました。書き出す前にもう一度お試しください。",
+            ko: "새로 고침에 실패했습니다. 내보내기 전에 다시 시도하세요."),
+        "Open Conversation": .init(es: "Abrir conversación", de: "Unterhaltung öffnen", fr: "Ouvrir la conversation", ja: "会話を開く", ko: "대화 열기"),
         "Reload the conversation list and the open conversation (⌘R)": .init(
             es: "Volver a cargar la lista y la conversación abierta (⌘R)",
             de: "Liste und geöffnete Unterhaltung neu laden (⌘R)",

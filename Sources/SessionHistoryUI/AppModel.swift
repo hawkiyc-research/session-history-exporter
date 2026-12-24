@@ -14,6 +14,17 @@ enum LoadState<Value> {
     }
 }
 
+/// Retain metadata only. Both lists share their strings and locators.
+private struct SessionList {
+    let all: [SessionSummary]
+    let unarchived: [SessionSummary]
+
+    init(_ ordered: [SessionSummary]) {
+        all = ordered
+        unarchived = ordered.filter { !$0.isArchived }
+    }
+}
+
 /// Result of the last export, shown in the footer.
 enum ExportResult: Equatable {
     case success(URL, warnings: Int)
@@ -50,22 +61,20 @@ final class AppModel {
     var selectedSource: SourceKind? {
         didSet {
             guard selectedSource != oldValue else { return }
+            refreshTask?.cancel()
+            refreshTask = nil
+            if let oldValue, case .loading = sessionStates[oldValue] { sessionStates[oldValue] = nil }
+            listRefreshError = nil
             clearSessionSelection()
-            searchText = ""
+            if searchText.isEmpty { rebuildGroups() }
+            else { searchText = "" }
             defaults.set(selectedSource?.rawValue, forKey: Self.sourceKey)
         }
     }
-    private(set) var sessionStates: [SourceKind: LoadState<[SessionSummary]>] = [:]
-    private(set) var checkedSessionIDs: Set<SessionSummary.ID> = [] {
-        didSet {
-            guard checkedSessionIDs != oldValue else { return }
-            transcriptState = .idle
-            selectedBlockIDs = []
-            expandedBlockIDs = []
-            selectionAnchor = nil
-            exportResult = nil
-        }
-    }
+    private var sessionStates: [SourceKind: LoadState<SessionList>] = [:]
+    private(set) var visibleGroups: [SessionGroup] = []
+    private(set) var checkedSessionIDs: Set<SessionSummary.ID> = []
+    private(set) var focusedSessionID: SessionSummary.ID?
     private var checkAllWhenLoaded = false
     // Only explicit parent checks should grow when archives become visible.
     // Opening the only visible conversation in a project is still a single selection.
@@ -73,20 +82,31 @@ final class AppModel {
     private var expandedProjects: Set<SessionProject.ID>
     private var collapsedSearchResults: Set<SessionProject.ID> = []
     var searchText = "" {
-        didSet { if searchText != oldValue { collapsedSearchResults = [] } }
+        didSet {
+            guard searchText != oldValue else { return }
+            collapsedSearchResults = []
+            rebuildGroups()
+        }
     }
     var showArchived = true {
         didSet {
             guard showArchived != oldValue, let sessions = sessionState.value else { return }
+            rebuildGroups()
             if showArchived {
                 let restored = sessions.filter { $0.isArchived && wholeProjects.contains($0.project.id) }
-                checkedSessionIDs.formUnion(restored.map(\.id))
+                setChecked(checkedSessionIDs.union(restored.map(\.id)))
             } else {
-                checkedSessionIDs.formIntersection(sessions.map(\.id))
+                setChecked(checkedSessionIDs.intersection(sessions.map(\.id)))
             }
         }
     }
-    private(set) var isRefreshing = false
+    private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var transcriptTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshAfterExport = false
+    private var listRefreshError: String?
+    private var transcriptRefreshError: String?
+    var refreshError: String? { listRefreshError ?? transcriptRefreshError }
+    var isRefreshing: Bool { refreshTask != nil }
 
     private(set) var transcriptState: LoadState<Transcript> = .idle
     var selectedBlockIDs: Set<Int> = []
@@ -121,9 +141,12 @@ final class AppModel {
     /// Apply the archive preference before grouping, counting or selecting.
     /// Keep the unfiltered source cache so switching the preference needs no I/O.
     private func state(for kind: SourceKind) -> LoadState<[SessionSummary]> {
-        let state = sessionStates[kind] ?? .idle
-        guard !showArchived, let sessions = state.value else { return state }
-        return .loaded(sessions.filter { !$0.isArchived })
+        switch sessionStates[kind] ?? .idle {
+        case .idle: .idle
+        case .loading: .loading
+        case .failed(let message): .failed(message)
+        case .loaded(let list): .loaded(showArchived ? list.all : list.unarchived)
+        }
     }
 
     var sessionState: LoadState<[SessionSummary]> {
@@ -136,8 +159,8 @@ final class AppModel {
 
     private var query: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    var visibleGroups: [SessionGroup] {
-        SessionGroup.groups(in: sessionState.value ?? [], query: query)
+    private func rebuildGroups() {
+        visibleGroups = SessionGroup.groups(in: sessionState.value ?? [], query: query)
     }
 
     func isExpanded(_ project: SessionProject) -> Bool {
@@ -159,33 +182,49 @@ final class AppModel {
     }
 
     var isBatch: Bool { checkedSessionIDs.count > 1 }
-    var selectedSessionID: SessionSummary.ID? { checkedSessionIDs.count == 1 ? checkedSessionIDs.first : nil }
-
     var selectedSession: SessionSummary? {
-        guard let selectedSessionID else { return nil }
-        return sessionState.value?.first { $0.id == selectedSessionID }
+        guard checkedSessionIDs.count == 1, let id = checkedSessionIDs.first else { return nil }
+        return sessionState.value?.first { $0.id == id }
     }
 
     func appCheckState(_ kind: SourceKind) -> CheckState {
         guard kind == selectedSource else { return .off }
         if checkAllWhenLoaded { return .on }
-        return CheckState(sessionState.value ?? [], checked: checkedSessionIDs)
+        guard !checkedSessionIDs.isEmpty else { return .off }
+        return checkedSessionIDs.count == sessionCount(for: kind) ? .on : .mixed
     }
 
-    /// The app checkbox also navigates to the source. Fulfill a request for
-    /// an unread source after loading unless the user has already switched away.
+    /// A list refresh can prune a batch to one check. Only user selection opens it.
+    private func setChecked(_ ids: Set<SessionSummary.ID>, focusSingle: Bool = true) {
+        guard ids != checkedSessionIDs else { return }
+        transcriptTask?.cancel()
+        transcriptTask = nil
+        transcriptState = .idle
+        transcriptRefreshError = nil
+        selectedBlockIDs = []
+        expandedBlockIDs = []
+        selectionAnchor = nil
+        exportResult = nil
+        checkedSessionIDs = ids
+        focusedSessionID = focusSingle && ids.count == 1 ? ids.first : nil
+    }
+
+    /// An app checkbox that changes source selects from the incoming list,
+    /// even when the sidebar already has a count from an earlier visit.
     func setApp(_ kind: SourceKind, checked: Bool) {
+        let switching = selectedSource != kind
         selectedSource = kind
         let sessions = sessionState.value
-        checkAllWhenLoaded = checked && sessions == nil
-        wholeProjects = checked ? Set((sessionStates[kind]?.value ?? []).map { $0.project.id }) : []
-        checkedSessionIDs = checked ? Set((sessions ?? []).map(\.id)) : []
+        checkAllWhenLoaded = checked && (switching || sessions == nil)
+        guard !checkAllWhenLoaded else { return }
+        wholeProjects = checked ? Set((sessionStates[kind]?.value?.all ?? []).map { $0.project.id }) : []
+        setChecked(checked ? Set((sessions ?? []).map(\.id)) : [])
     }
 
     func clearSessionSelection() {
         checkAllWhenLoaded = false
         wholeProjects.removeAll()
-        checkedSessionIDs = []
+        setChecked([])
     }
 
     func setProject(_ group: SessionGroup, checked: Bool) {
@@ -196,37 +235,50 @@ final class AppModel {
 
     func setSessions(_ sessions: [SessionSummary], checked: Bool) {
         let candidates = sessions.filter { $0.source == selectedSource && (showArchived || !$0.isArchived) }
+        guard !candidates.isEmpty else { return }
+        checkAllWhenLoaded = false
         wholeProjects.subtract(candidates.map { $0.project.id })
         let ids = candidates.map(\.id)
-        if checked { checkedSessionIDs.formUnion(ids) }
-        else { checkedSessionIDs.subtract(ids) }
+        setChecked(checked ? checkedSessionIDs.union(ids) : checkedSessionIDs.subtracting(ids))
     }
 
     /// A title click preserves one-click browsing. Use the adjacent checkboxes
     /// to add or remove conversations without replacing the selection.
     func openSession(_ session: SessionSummary) {
         guard session.source == selectedSource, showArchived || !session.isArchived else { return }
+        checkAllWhenLoaded = false
         wholeProjects.removeAll()
-        checkedSessionIDs = [session.id]
+        setChecked([session.id])
+        if focusedSessionID == nil { focusedSessionID = session.id }
     }
 
-    private func updateList(_ sessions: [SessionSummary], for kind: SourceKind) {
-        // Filtering preserves this order. Each project's first eligible row is
-        // its newest conversation, including after the archive setting changes.
-        sessionStates[kind] = .loaded(sessions.sorted {
+    /// Sort lightweight metadata off the main actor. An identical list says
+    /// nothing about the contents of the open conversation.
+    private nonisolated static func readList(from source: any SessionSource, previous: SessionList?) async throws -> SessionList? {
+        try Task.checkCancellation()
+        var sessions = try await source.listSessions()
+        try Task.checkCancellation()
+        sessions.sort {
             let lhs = $0.listDate ?? .distantPast
             let rhs = $1.listDate ?? .distantPast
             return lhs == rhs ? $0.id < $1.id : lhs > rhs
-        })
-        guard kind == selectedSource else { return }
+        }
+        return previous?.all == sessions ? nil : SessionList(sessions)
+    }
+
+    private func updateList(_ list: SessionList?, for kind: SourceKind) {
+        if let list {
+            sessionStates[kind] = .loaded(list)
+            rebuildGroups()
+        }
         if checkAllWhenLoaded {
             setApp(kind, checked: true)
-        } else {
+        } else if let list, !checkedSessionIDs.isEmpty || !wholeProjects.isEmpty {
             // Refresh never silently adds new conversations to the export.
             let available = sessionState.value ?? []
-            checkedSessionIDs.formIntersection(available.map(\.id))
+            setChecked(checkedSessionIDs.intersection(available.map(\.id)), focusSingle: false)
             if !wholeProjects.isEmpty {
-                wholeProjects.formIntersection(sessions.map { $0.project.id })
+                wholeProjects.formIntersection(list.all.map { $0.project.id })
                 for session in available where !checkedSessionIDs.contains(session.id) {
                     wholeProjects.remove(session.project.id)
                 }
@@ -234,164 +286,153 @@ final class AppModel {
         }
     }
 
-    func loadSessionsForSelectedSource(force: Bool = false) async {
-        guard let kind = selectedSource else { return }
-        if case .loading = sessionStates[kind] { return }
-        if !force, let state = sessionStates[kind] {
-            switch state {
-            case .loaded, .loading: return
-            case .idle, .failed: break
-            }
+    /// Launch and source navigation always fetch a fresh list, even on a return visit.
+    func loadSessionsForSelectedSource() async {
+        await refreshList(focusedID: nil)
+    }
+
+    /// Returning to the app and pressing Refresh use the same selection snapshot.
+    func refresh(automatic: Bool = false) async {
+        if isExporting {
+            if automatic { refreshAfterExport = true }
+            return
+        }
+        await refreshList(focusedID: focusedSessionID)
+    }
+
+    private func refreshList(focusedID: SessionSummary.ID?) async {
+        guard let kind = selectedSource, !Task.isCancelled else { return }
+        if let refreshTask {
+            await refreshTask.value
+            return
         }
         guard let source = sources[kind] else {
             checkAllWhenLoaded = false
             sessionStates[kind] = .failed(tr("找不到這個來源的讀取模組。", "No reader is available for this source."))
             return
         }
-        sessionStates[kind] = .loading
-        do {
-            updateList(try await source.listSessions(), for: kind)
-        } catch {
-            if kind == selectedSource { checkAllWhenLoaded = false }
-            sessionStates[kind] = .failed(error.localizedDescription)
-        }
-    }
 
-    /// Reads the list and the open conversation again, for messages added since they were loaded.
-    /// Both stay visible meanwhile and the checked rows are kept.
-    /// - Parameter automatic: true when the app does this by itself (the user came back to its
-    ///   window); a failure then leaves the current list alone instead of replacing it.
-    func refresh(automatic: Bool = false) async {
-        guard let kind = selectedSource, let source = sources[kind], !isRefreshing, !isExporting else { return }
-        guard sessionStates[kind]?.value != nil else {
-            // Nothing on screen yet (or the last attempt failed): a normal load.
-            if !automatic { await loadSessionsForSelectedSource(force: true) }
-            return
-        }
-        isRefreshing = true
-        defer { isRefreshing = false }
-        do {
-            let sessions = try await source.listSessions()
-            guard !isExporting else { return }
-            updateList(sessions, for: kind)
-        } catch {
-            if !automatic && !isExporting {
-                if kind == selectedSource { clearSessionSelection() }
-                sessionStates[kind] = .failed(error.localizedDescription)
-            }
-            return
-        }
-        guard kind == selectedSource else { return }
-        await reloadOpenTranscript()
-    }
-
-    /// Text made while reading (names of untitled sessions, tool titles, warnings, error
-    /// messages) is in the language of that moment, so read what is on screen again.
-    func reloadAfterLanguageChange() async {
-        for (kind, state) in sessionStates {
-            guard let source = sources[kind] else { continue }
-            switch state {
-            case .loaded:
-                if let fresh = try? await source.listSessions() {
-                    updateList(fresh, for: kind)
+        let previous = sessionStates[kind]?.value
+        if previous == nil { sessionStates[kind] = .loading }
+        let task = Task {
+            defer { if !Task.isCancelled { refreshTask = nil } }
+            do {
+                let list = try await Self.readList(from: source, previous: previous)
+                guard !Task.isCancelled else { return }
+                listRefreshError = nil
+                updateList(list, for: kind)
+            } catch {
+                guard !Task.isCancelled else { return }
+                checkAllWhenLoaded = false
+                if previous == nil {
+                    sessionStates[kind] = .failed(error.localizedDescription)
+                } else {
+                    listRefreshError = error.localizedDescription
                 }
-            case .failed:
-                sessionStates[kind] = nil
-                if kind == selectedSource { await loadSessionsForSelectedSource() }
-            case .idle, .loading:
-                break
+                return
+            }
+
+            // Use the refreshed locator only if the same session is still open.
+            if let focusedID, focusedID == focusedSessionID {
+                await readTranscript(for: focusedID)
             }
         }
+        refreshTask = task
+        await task.value
+    }
+
+    /// Other sources will get newly localized metadata on their next visit.
+    func reloadAfterLanguageChange() async {
         if case .failure = exportResult { exportResult = nil }
-        await reloadOpenTranscript()
+        await refreshTask?.value
+        await refresh(automatic: true)
     }
 
     // MARK: - Transcript
 
     var transcript: Transcript? { transcriptState.value }
 
+    /// A click on a cached row may arrive before the current list read finishes.
+    /// Wait for the new locator and reuse any preview that refresh already loaded.
     func loadSelectedTranscript() async {
-        guard let session = selectedSession, let source = sources[session.source] else {
-            transcriptState = .idle
+        guard let id = focusedSessionID else { return }
+        await refreshTask?.value
+        guard !Task.isCancelled, focusedSessionID == id else { return }
+        if let transcriptTask {
+            await transcriptTask.value
             return
         }
-        transcriptState = .loading
-        do {
-            let transcript = try await source.loadTranscript(for: session)
-            try Task.checkCancellation()
-            guard selectedSessionID == session.id else { return }
-            transcriptState = .loaded(transcript)
-            // Like the browser extension: everything starts selected.
-            selectedBlockIDs = Set(transcript.blocks.map(\.id))
-        } catch is CancellationError {
-            // A newer selection replaced this load.
-        } catch {
-            guard !Task.isCancelled, selectedSessionID == session.id else { return }
-            transcriptState = .failed(error.localizedDescription)
-        }
+        guard case .idle = transcriptState else { return }
+        await readTranscript(for: id)
     }
 
-    /// Replaces the open conversation with what is on disk now. The old one stays on screen
-    /// until the new one is ready, and rows keep their checked and expanded state.
-    private func reloadOpenTranscript() async {
-        switch transcriptState {
-        case .loaded:
-            guard let session = selectedSession, let source = sources[session.source],
-                  let fresh = try? await source.loadTranscript(for: session),
-                  // The user may have picked another conversation, or changed checkboxes, meanwhile.
-                  selectedSessionID == session.id, let current = transcriptState.value,
-                  current.session.id == session.id
-            else { return }
-            let known = BlockSelection.unchangedPrefix(of: current.blocks, in: fresh.blocks)
-            selectedBlockIDs = BlockSelection.carryOver(selectedBlockIDs, from: current.blocks, to: fresh.blocks)
-            expandedBlockIDs = expandedBlockIDs.filter { $0 < known }
-            if let anchor = selectionAnchor, anchor >= known { selectionAnchor = nil }
-            transcriptState = .loaded(fresh)
-        case .failed:
-            await loadSelectedTranscript()
-        case .idle, .loading:
-            break
+    private func readTranscript(for id: SessionSummary.ID) async {
+        guard !Task.isCancelled, let session = selectedSession, session.id == id,
+              let source = sources[session.source] else { return }
+        transcriptTask?.cancel()
+        if transcript == nil { transcriptState = .loading }
+        let task = Task {
+            defer { if !Task.isCancelled { transcriptTask = nil } }
+            do {
+                try Task.checkCancellation()
+                let fresh = try await source.loadTranscript(for: session)
+                guard !Task.isCancelled else { return }
+                if let current = transcript {
+                    // Retain changes made while reading, including the Shift-click anchor.
+                    let result = BlockSelection.refreshedSelection(selectedBlockIDs, from: current.blocks, to: fresh.blocks)
+                    if selectedBlockIDs != result.selected { selectedBlockIDs = result.selected }
+                    expandedBlockIDs = expandedBlockIDs.filter { $0 < result.known }
+                    if let anchor = selectionAnchor, anchor >= result.known { selectionAnchor = nil }
+                } else {
+                    selectedBlockIDs = Set(fresh.blocks.indices)
+                }
+                transcriptRefreshError = nil
+                transcriptState = .loaded(fresh)
+            } catch {
+                guard !Task.isCancelled else { return }
+                if transcript == nil {
+                    transcriptState = .failed(error.localizedDescription)
+                } else {
+                    transcriptRefreshError = error.localizedDescription
+                }
+            }
         }
+        transcriptTask = task
+        await task.value
     }
 
     // MARK: - Selection
 
-    func isSelected(_ block: MessageBlock) -> Bool {
-        selectedBlockIDs.contains(block.id)
-    }
-
     /// Checks or unchecks one row; with `extendingRange` (Shift held) every row back to
     /// the previously clicked one gets the same state.
-    func setSelected(_ block: MessageBlock, _ selected: Bool, extendingRange: Bool = false) {
+    func setSelected(_ index: Int, _ selected: Bool, extendingRange: Bool = false) {
+        guard let blocks = transcript?.blocks, blocks.indices.contains(index) else { return }
         if extendingRange, let anchor = selectionAnchor {
-            selectedBlockIDs = BlockSelection.extend(selectedBlockIDs, blocks: transcript?.blocks ?? [],
-                                                     anchor: anchor, target: block.id, selected: selected)
+            selectedBlockIDs = BlockSelection.extend(selectedBlockIDs, blocks: blocks,
+                                                     anchor: anchor, target: index, selected: selected)
         } else if selected {
-            selectedBlockIDs.insert(block.id)
+            selectedBlockIDs.insert(index)
         } else {
-            selectedBlockIDs.remove(block.id)
+            selectedBlockIDs.remove(index)
         }
-        selectionAnchor = block.id
+        selectionAnchor = index
     }
 
     func apply(_ quick: QuickSelection) {
         let blocks = transcript?.blocks ?? []
         selectionAnchor = nil
         switch quick {
-        case .all: selectedBlockIDs = Set(blocks.map(\.id))
-        case .questions: selectedBlockIDs = Set(blocks.filter { $0.kind == .question }.map(\.id))
-        case .answers: selectedBlockIDs = Set(blocks.filter { $0.kind == .answer }.map(\.id))
+        case .all: selectedBlockIDs = Set(blocks.indices)
+        case .questions: selectedBlockIDs = Set(blocks.lazy.filter { $0.kind == .question }.map(\.id))
+        case .answers: selectedBlockIDs = Set(blocks.lazy.filter { $0.kind == .answer }.map(\.id))
         case .none: selectedBlockIDs = []
-        case .invert: selectedBlockIDs = Set(blocks.map(\.id)).subtracting(selectedBlockIDs)
+        case .invert: selectedBlockIDs = Set(blocks.indices).subtracting(selectedBlockIDs)
         }
     }
 
-    func toggleExpanded(_ block: MessageBlock) {
-        if expandedBlockIDs.contains(block.id) {
-            expandedBlockIDs.remove(block.id)
-        } else {
-            expandedBlockIDs.insert(block.id)
-        }
+    func toggleExpanded(_ index: Int) {
+        guard transcript?.blocks.indices.contains(index) == true else { return }
+        expandedBlockIDs.formSymmetricDifference([index])
     }
 
     // MARK: - Export
@@ -403,9 +444,9 @@ final class AppModel {
     }
 
     var canExport: Bool {
-        guard !isExporting, sessionState.value != nil else { return false }
+        guard !isExporting, !isRefreshing, refreshError == nil, sessionState.value != nil else { return false }
         if isBatch { return true }
-        return transcript != nil && transcript?.session.id == selectedSessionID && !selectedBlockIDs.isEmpty
+        return transcript != nil && transcript?.session.id == focusedSessionID && !selectedBlockIDs.isEmpty
     }
 
     /// Builds the file off the main thread and writes it to the chosen URL. The export date is the time
@@ -415,7 +456,6 @@ final class AppModel {
         isExporting = true
         exportedCount = 0
         exportResult = nil
-        defer { isExporting = false }
         do {
             if isBatch {
                 let warnings = try await BatchExporter.write(selectedSessions, from: source, to: url,
@@ -432,6 +472,12 @@ final class AppModel {
             exportResult = nil
         } catch {
             exportResult = .failure(error.localizedDescription)
+        }
+        isExporting = false
+        if refreshAfterExport {
+            refreshAfterExport = false
+            // A cancelled save should not cancel a pending foreground refresh.
+            await Task { await refresh(automatic: true) }.value
         }
     }
 

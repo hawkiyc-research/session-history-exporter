@@ -8,6 +8,20 @@ struct SessionListView: View {
     var body: some View {
         @Bindable var model = model
         content
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let error = model.refreshError {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Label(tr("重新整理失敗，請重試後再匯出。", "Refresh failed. Try again before exporting."),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text(error).font(.caption).lineLimit(3).help(error)
+                        Button(tr("重新整理", "Refresh")) { Task { await model.refresh() } }
+                            .disabled(model.isRefreshing || model.isExporting)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                }
+            }
             .navigationTitle(model.selectedSource?.displayName ?? tr("對話", "Conversations"))
             .searchable(text: $model.searchText, prompt: tr("搜尋名稱或目錄", "Search names or folders"))
             .toolbar {
@@ -65,7 +79,7 @@ struct SessionListView: View {
     /// parent or changing the search must never clear a checked conversation.
     private var currentSession: Binding<SessionSummary.ID?> {
         Binding(
-            get: { model.selectedSessionID },
+            get: { model.focusedSessionID },
             set: { id in
                 guard let id, let session = model.sessionState.value?.first(where: { $0.id == id }) else { return }
                 model.openSession(session)
