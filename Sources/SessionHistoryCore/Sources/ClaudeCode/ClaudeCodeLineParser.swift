@@ -228,6 +228,7 @@ struct ClaudeCodeLineParser {
             addSystem(uuid, date, title: tr("API 錯誤", "API error"), text: Self.plainText(blocks))
             return
         }
+        let start = entries.count
         for (offset, block) in blocks.enumerated() {
             let id = blocks.count == 1 ? uuid : "\(uuid)#\(offset)"
             switch block["type"] as? String {
@@ -247,6 +248,10 @@ struct ClaudeCodeLineParser {
             default:
                 break
             }
+        }
+        // Content offsets can change when a reply gains or loses a thinking block.
+        if blocks.count > 1 {
+            for index in start..<entries.count { entries[index].sourceMessageID = uuid }
         }
     }
 

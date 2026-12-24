@@ -109,8 +109,10 @@ final class AppModel {
     var isRefreshing: Bool { refreshTask != nil }
 
     private(set) var transcriptState: LoadState<Transcript> = .idle
-    var selectedBlockIDs: Set<Int> = []
-    var expandedBlockIDs: Set<Int> = []
+    private(set) var selectedBlockIDs: Set<Int> = []
+    private(set) var expandedBlockIDs: Set<Int> = []
+    // Empty after a manual edit. A hand-picked set may look exactly like a preset.
+    @ObservationIgnored private var followedKinds: Set<MessageBlock.Kind> = []
     /// The row last clicked; a Shift-click selects everything between it and the new row.
     @ObservationIgnored private var selectionAnchor: Int?
 
@@ -203,6 +205,7 @@ final class AppModel {
         transcriptRefreshError = nil
         selectedBlockIDs = []
         expandedBlockIDs = []
+        followedKinds = []
         selectionAnchor = nil
         exportResult = nil
         checkedSessionIDs = ids
@@ -379,12 +382,17 @@ final class AppModel {
                 guard !Task.isCancelled else { return }
                 if let current = transcript {
                     // Retain changes made while reading, including the Shift-click anchor.
-                    let result = BlockSelection.refreshedSelection(selectedBlockIDs, from: current.blocks, to: fresh.blocks)
+                    let result = BlockSelection.refreshedSelection(
+                        selectedBlockIDs, from: current.blocks, to: fresh.blocks,
+                        expanded: expandedBlockIDs, anchor: selectionAnchor, following: followedKinds
+                    )
                     if selectedBlockIDs != result.selected { selectedBlockIDs = result.selected }
-                    expandedBlockIDs = expandedBlockIDs.filter { $0 < result.known }
-                    if let anchor = selectionAnchor, anchor >= result.known { selectionAnchor = nil }
+                    if expandedBlockIDs != result.expanded { expandedBlockIDs = result.expanded }
+                    selectionAnchor = result.anchor
+                    followedKinds = result.following
                 } else {
                     selectedBlockIDs = Set(fresh.blocks.indices)
+                    followedKinds = [.question, .answer]
                 }
                 transcriptRefreshError = nil
                 transcriptState = .loaded(fresh)
@@ -407,6 +415,7 @@ final class AppModel {
     /// the previously clicked one gets the same state.
     func setSelected(_ index: Int, _ selected: Bool, extendingRange: Bool = false) {
         guard let blocks = transcript?.blocks, blocks.indices.contains(index) else { return }
+        followedKinds = []
         if extendingRange, let anchor = selectionAnchor {
             selectedBlockIDs = BlockSelection.extend(selectedBlockIDs, blocks: blocks,
                                                      anchor: anchor, target: index, selected: selected)
@@ -422,11 +431,19 @@ final class AppModel {
         let blocks = transcript?.blocks ?? []
         selectionAnchor = nil
         switch quick {
-        case .all: selectedBlockIDs = Set(blocks.indices)
-        case .questions: selectedBlockIDs = Set(blocks.lazy.filter { $0.kind == .question }.map(\.id))
-        case .answers: selectedBlockIDs = Set(blocks.lazy.filter { $0.kind == .answer }.map(\.id))
-        case .none: selectedBlockIDs = []
-        case .invert: selectedBlockIDs = Set(blocks.indices).subtracting(selectedBlockIDs)
+        case .all:
+            followedKinds = [.question, .answer]
+            selectedBlockIDs = Set(blocks.indices)
+        case .questions, .answers:
+            let kind: MessageBlock.Kind = quick == .questions ? .question : .answer
+            followedKinds = [kind]
+            selectedBlockIDs = Set(blocks.lazy.filter { $0.kind == kind }.map(\.id))
+        case .none:
+            followedKinds = []
+            selectedBlockIDs = []
+        case .invert:
+            followedKinds = []
+            selectedBlockIDs = Set(blocks.indices).subtracting(selectedBlockIDs)
         }
     }
 

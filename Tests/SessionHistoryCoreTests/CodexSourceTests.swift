@@ -197,6 +197,25 @@ final class CodexRewindFixture {
 }
 
 @Suite struct CodexHistoryTests {
+    @Test func checksDoNotFollowItemNumbersIntoADifferentRollout() async throws {
+        let fixture = try CodexRewindFixture()
+        let source = fixture.source
+        let session = try #require(try await source.listSessions().first)
+        let state = try SQLiteDatabase(path: fixture.root.appendingPathComponent("state_5.sqlite").path, readOnly: false)
+        let thread = CodexRewindFixture.thread
+        func useRollout(_ suffix: String) throws {
+            try state.execute("UPDATE threads SET rollout_path = ? WHERE id = ?",
+                              [.text("rollout-2026-12-01T10-00-00-\(thread)\(suffix).jsonl"), .text(thread)])
+        }
+        try useRollout("")
+        let old = try await source.loadTranscript(for: session)
+        try useRollout("_" + CodexRewindFixture.rewound)
+        let fresh = try await source.loadTranscript(for: session)
+        #expect(old.blocks.map(\.preview) == ["first question", "first answer", "abandoned question", "abandoned answer"])
+        #expect(fresh.blocks.map(\.preview) == ["first question", "first answer", "new question", "new answer"])
+        #expect(BlockSelection.carryOver([1, 2, 3], from: old.blocks, to: fresh.blocks) == [1])
+    }
+
     @Test func joinsTheHistoriesOfARewoundThread() async throws {
         let fixture = try CodexRewindFixture()
         let session = try #require(try await fixture.source.listSessions().first)

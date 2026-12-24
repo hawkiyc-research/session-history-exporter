@@ -72,6 +72,9 @@ public struct EntryAttribute: Codable, Sendable, Equatable {
 /// One item of a conversation in a source-independent shape.
 public struct TranscriptEntry: Identifiable, Sendable, Equatable {
     public var id: String
+    /// The original message ID when a reader splits a message into several
+    /// independently exported entries. Selection follows the message.
+    var sourceMessageID: String?
     public var timestamp: Date?
     public var role: EntryRole
     public var category: ContentCategory

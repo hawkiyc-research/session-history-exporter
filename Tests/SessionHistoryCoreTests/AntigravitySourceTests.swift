@@ -116,6 +116,28 @@ final class AntigravityFixture {
 }
 
 @Suite struct AntigravitySourceTests {
+    @Test func rollbackKeepsTheNewVersionOfACheckedStepAndDropsLaterSteps() throws {
+        let log = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: log) }
+        func parse(_ lines: [String]) throws -> [MessageBlock] {
+            try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: log)
+            let parsed = try AntigravityTranscriptLog.parse(log.path, conversationID: "fixture", parentID: nil)
+            return MessageBlock.group(parsed.entries)
+        }
+        let lines = [
+            #"{"step_index":0,"type":"USER_INPUT","content":"question"}"#,
+            #"{"step_index":1,"type":"PLANNER_RESPONSE","thinking":"before","content":"old answer"}"#,
+            #"{"step_index":2,"type":"USER_INPUT","content":"removed question"}"#,
+            #"{"step_index":3,"type":"PLANNER_RESPONSE","content":"removed answer"}"#,
+        ]
+        let old = try parse(lines)
+        let fresh = try parse(lines + [#"{"step_index":1,"type":"PLANNER_RESPONSE","content":"new answer"}"#])
+        #expect(old.count == 4 && fresh.count == 2)
+        let checks = BlockSelection.carryOver([1, 3], from: old, to: fresh)
+        #expect(checks == [1])
+        #expect(fresh.filter { checks.contains($0.id) }.flatMap(\.entries).map(\.text) == ["new answer"])
+    }
+
     /// Folders without a summaries database, with conversations in the old `.pb` format.
     @Test func readsTheTextLogOfOldConversations() async throws {
         let root = try TestDirectory.make(prefix: "antigravity-old").appendingPathComponent("antigravity-ide")

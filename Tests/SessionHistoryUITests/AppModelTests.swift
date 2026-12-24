@@ -14,6 +14,7 @@ private actor TestSource: SessionSource {
     let rootDescription = "fixture"
     private var sessions: [SessionSummary]
     private var addedReply = false
+    private var replacement: [TranscriptEntry]?
     private var reads: [Read] = []
     private var interceptor: (@MainActor @Sendable () async throws -> Void)?
 
@@ -55,6 +56,7 @@ private actor TestSource: SessionSource {
     }
 
     func addReply() { addedReply = true }
+    func replaceEntries(_ entries: [TranscriptEntry]) { replacement = entries }
     func changeLocator(at index: Int) { sessions[index].locator = .codex(threadID: "resumed") }
     func removeFirst() { sessions.removeFirst() }
     func archiveFirst() { sessions[0].isArchived = true }
@@ -65,6 +67,7 @@ private actor TestSource: SessionSource {
 
     func loadTranscript(for session: SessionSummary) async throws -> Transcript {
         try await record(.transcript(session.sessionID))
+        if let replacement { return Transcript(session: session, entries: replacement) }
         var entries = [
             TranscriptEntry(id: "q1", role: .user, category: .message, text: "prompt"),
             TranscriptEntry(id: "tool", role: .tool, category: .toolCall, text: "command", output: "uncut output"),
@@ -344,7 +347,7 @@ private actor TestSource: SessionSource {
             await model.refresh(automatic: automatic)
             #expect(await source.takeReads() == [.list, .transcript("0")])
             #expect(model.transcript?.blocks.count == 4)
-            #expect(model.selectedBlockIDs == [1, 3])
+            #expect(model.selectedBlockIDs == [1])
             #expect(model.expandedBlockIDs == [1])
             model.setSelected(3, false, extendingRange: true)
             #expect(model.selectedBlockIDs.isEmpty)
@@ -368,6 +371,83 @@ private actor TestSource: SessionSource {
             #expect(model.exportResult == .success(url, warnings: 0))
             let reads = await source.takeReads()
             #expect(reads.count == 2 && reads.contains(.transcript("0")) && reads.contains(.transcript("2")))
+        }
+    }
+
+    @Test(arguments: ExportFormat.allCases, [false, true])
+    func rollbackExportsOnlySurvivingIDsWithFreshContent(format: ExportFormat, automatic: Bool) async throws {
+        try await withModel { model, source, _ in
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: file) }
+            model.options.format = format
+            await source.addReply()
+            model.openSession(model.visibleGroups[0].sessions[0])
+            await model.loadSelectedTranscript()
+            model.apply(.none)
+            model.setSelected(3, true) // a2 disappears.
+            model.setSelected(0, true)
+            model.setSelected(1, true) // The answer and the range anchor move together.
+            model.toggleExpanded(1)
+            await source.replaceEntries([
+                TranscriptEntry(id: "qx", role: .user, category: .message, text: "UNSELECTEDQ"),
+                TranscriptEntry(id: "ax", role: .assistant, category: .message, text: "UNSELECTEDA"),
+                TranscriptEntry(id: "q1", role: .user, category: .message, text: "FRESHQUESTION"),
+                TranscriptEntry(id: "other", role: .tool, category: .toolCall, text: "run", output: "FRESHOUTPUT"),
+                TranscriptEntry(id: "answer", timestamp: Date(), role: .assistant, category: .message, text: "FRESHANSWER"),
+            ])
+            await model.refresh(automatic: automatic)
+            #expect(model.selectedBlockIDs == [2, 3])
+            #expect(model.expandedBlockIDs == [3])
+            #expect(model.canExport)
+            await model.export(to: file)
+            #expect(model.exportResult == .success(file, warnings: 0))
+            let contents = try String(contentsOf: file, encoding: .utf8)
+            for expected in ["FRESHQUESTION", "FRESHANSWER", "FRESHOUTPUT"] {
+                #expect(contents.contains(expected))
+            }
+            for excluded in ["UNSELECTED", "uncut output", "new answer", "new question"] {
+                #expect(!contents.contains(excluded))
+            }
+            #expect(await source.takeReads() == [.list, .transcript("0"), .list, .transcript("0")])
+            model.setSelected(2, false, extendingRange: true)
+            #expect(model.selectedBlockIDs.isEmpty && !model.canExport)
+        }
+    }
+
+    @Test func refreshUsesLatestChecksAndNeverRevivesRemovedIDs() async throws {
+        try await withModel { model, source, _ in
+            let sessions = model.visibleGroups[0].sessions
+            model.openSession(sessions[0])
+            await model.loadSelectedTranscript()
+            let entries = try #require(model.transcript?.entries)
+            await source.replaceEntries([entries[0]])
+            await source.onNextRead {
+                await source.onNextRead {
+                    // Only the removed answer is checked when the read finishes.
+                    model.setSelected(0, false)
+                    #expect(!model.canExport)
+                }
+            }
+            await model.refresh(automatic: true)
+            #expect(model.selectedBlockIDs.isEmpty && !model.canExport)
+            await source.replaceEntries(entries)
+            await model.refresh()
+            #expect(model.selectedBlockIDs.isEmpty && !model.canExport)
+            model.openSession(sessions[1])
+            await model.loadSelectedTranscript()
+            #expect(model.selectedBlockIDs == [0, 1] && model.canExport)
+        }
+    }
+
+    @Test func invertingAPresetDoesNotSelectNewReplies() async throws {
+        try await withModel { model, source, _ in
+            model.openSession(model.visibleGroups[0].sessions[0])
+            await model.loadSelectedTranscript()
+            model.apply(.questions)
+            model.apply(.invert)
+            await source.addReply()
+            await model.refresh()
+            #expect(model.selectedBlockIDs == [1])
         }
     }
 

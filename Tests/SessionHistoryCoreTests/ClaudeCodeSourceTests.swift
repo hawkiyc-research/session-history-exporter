@@ -172,6 +172,35 @@ final class ClaudeFixture {
         #expect(entries[12].title == "系統提醒" && entries[12].text == "背景工作完成")
     }
 
+    @Test func checksFollowTheSurvivingMessagesAcrossAClaudeRewind() async throws {
+        let fixture = try ClaudeFixture()
+        let source = fixture.source
+        let session = try #require(try await source.listSessions().first)
+        var before = session
+        before.locator = .claudeCode(transcriptPaths: [fixture.project.appendingPathComponent("s1.jsonl").path])
+        let original = try await source.loadTranscript(for: before)
+        let fresh = try await source.loadTranscript(for: session)
+        #expect(original.blocks.map(\.preview) == ["第一個問題", "完成", "被倒回的問題", "被倒回的回答"])
+        #expect(BlockSelection.carryOver([0, 1, 3], from: original.blocks, to: fresh.blocks) == [0, 1])
+    }
+
+    @Test func claudeMessageKeepsItsCheckWhenContentOffsetsChange() {
+        func response(_ uuid: String, thinking: Bool) -> [MessageBlock] {
+            var parser = ClaudeCodeLineParser()
+            var content = [["type": "text", "text": "reply"]]
+            if thinking { content.insert(["type": "thinking", "thinking": "before"], at: 0) }
+            parser.consume(["type": "assistant", "uuid": uuid, "message": ["content": content]])
+            return MessageBlock.group(parser.result.entries)
+        }
+        let old = response("a", thinking: true)
+        let fresh = response("a", thinking: false)
+        let replacement = response("b", thinking: false)
+        #expect(old.first?.entries.map(\.id) == ["a#0", "a#1"])
+        #expect(fresh.first?.entries.map(\.id) == ["a"])
+        #expect(BlockSelection.carryOver([0], from: old, to: fresh) == [0])
+        #expect(BlockSelection.carryOver([0], from: fresh, to: replacement).isEmpty)
+    }
+
     @Test func keepsWholeEarlierFileWithoutForkPoint() async throws {
         let fixture = try ClaudeFixture()
         let paths = [fixture.project.appendingPathComponent("s1.jsonl").path,

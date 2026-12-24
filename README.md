@@ -163,6 +163,10 @@ scripts/build_app.sh --install
 - **已開啟一段對話**時，會再讀取該段的完整內容，即使名稱和時間沒有變動。仍可看到原來的內容，更新完成後即可匯出。
 - **未開啟對話或已勾選多段**時，只更新清單。批次匯出會在確認存檔位置後讀取勾選的對話。若重新整理後只剩一段勾選，點開該段即可挑選問答。
 
+**手動勾選的問答會依 ID 保留。** 即使倒回後內容或順序改變，只要 ID 相同，就會勾選並匯出最新內容。已消失的 ID 會取消勾選，取代它的新 ID 也不會自動勾選。Shift 範圍選取和「反選」同樣適用。
+
+若只在對話末尾新增問答，預設全選及「全部」「只選問題」「只選回答」會自動勾選符合條件的新項目。手動調整勾選後，新增的問答要自行勾選。
+
 若更新失敗，請按「重新整理」重試。app 會記住來源、專案展開狀態、格式和單段的內容選項。重新開啟時，匯出勾選會清空。
 
 #### 預設檔名
@@ -467,6 +471,10 @@ Returning from another app, clicking Refresh and pressing ⌘R all update the cu
 
 - **With one conversation open**, the app also reloads its full contents, even if its title and timestamp are unchanged. The previous contents remain visible until the update finishes and export becomes available.
 - **With no conversation open or multiple conversations checked**, only the list is refreshed. A batch export reads the checked conversations after you confirm the save location. If a refresh leaves only one conversation checked, open it to choose individual messages.
+
+**Manual selections follow question and answer IDs.** After a rewind, a checked item keeps its check and exports its latest content even if it moved. If its ID disappears, the check is dropped. A replacement with a different ID starts unchecked. The same rules apply to Shift-click ranges and Invert.
+
+When the conversation only grows at the end, the default selection, All, Questions Only and Answers Only automatically include matching new items. Once you edit the selection by hand, you choose which new items to include.
 
 If an update fails, click Refresh to try again. The app remembers the source, expanded projects, format and single-conversation content options. Export selections start empty on each launch.
 

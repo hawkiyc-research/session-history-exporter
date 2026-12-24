@@ -32,11 +32,27 @@ public struct MessageBlock: Identifiable, Sendable, Equatable {
 
     public var timestamp: Date? { entries.first(where: { $0.timestamp != nil })?.timestamp }
 
+    /// A question and an answer are independent even if a source reuses an ID.
+    /// The surrounding transcript supplies the session scope.
+    fileprivate struct SelectionID: Hashable {
+        let kind: Kind
+        let messageID: String
+    }
+
+    // A tool or reasoning entry may precede the message shown in the row.
+    private var primaryEntry: TranscriptEntry? {
+        entries.first { $0.category == .message } ?? entries.first
+    }
+
+    fileprivate var selectionID: SelectionID? {
+        guard let entry = primaryEntry else { return nil }
+        let id = entry.sourceMessageID ?? entry.id
+        return id.isEmpty ? nil : SelectionID(kind: kind, messageID: id)
+    }
+
     /// Single-line preview: the first message text, or else the first entry's title / text.
     public var preview: String {
-        let source = entries.first(where: { $0.category == .message })
-            ?? entries.first
-        let raw = source.map { entry -> String in
+        let raw = primaryEntry.map { entry -> String in
             if entry.category == .message { return entry.preview ?? entry.text }
             // A block without a message (an error, a sub-agent): its title plus the first line of its text.
             guard let title = entry.title else { return entry.text }
@@ -110,45 +126,54 @@ public struct Transcript: Sendable {
 
 /// Checkbox logic of the message panel, kept free of UI code so it can be tested.
 public enum BlockSelection {
-    /// Number of leading blocks that are the same rows in both versions of a conversation.
-    /// Rows are compared by kind and first entry, so an answer that grew is still the same row.
+    /// Count leading identities that stayed in place. Text and timestamps may change.
     public static func unchangedPrefix(of old: [MessageBlock], in new: [MessageBlock]) -> Int {
         var count = 0
         for (previous, current) in zip(old, new) {
-            guard previous.kind == current.kind, previous.entries.first?.id == current.entries.first?.id else { break }
+            guard let id = previous.selectionID, id == current.selectionID else { break }
             count += 1
         }
         return count
     }
 
-    /// Checked rows after the conversation was read again. Known rows keep their state. A new row
-    /// follows the choice made so far: it is checked when every known row of its kind is checked
-    /// (so "All", "Questions Only", "Answers Only" and "None" stay what they were).
+    /// Keep only checked question and answer IDs present in the fresh transcript.
     public static func carryOver(_ selected: Set<Int>, from old: [MessageBlock], to new: [MessageBlock]) -> Set<Int> {
-        refreshedSelection(selected, from: old, to: new).selected
+        let valid = selected.filter { old.indices.contains($0) }
+        return refreshedSelection(valid, from: old, to: new).selected
     }
 
-    /// Expansion and range selection use the same prefix as the checkboxes.
-    package static func refreshedSelection(_ selected: Set<Int>, from old: [MessageBlock], to new: [MessageBlock])
-        -> (selected: Set<Int>, known: Int) {
+    /// Row indices belong to one snapshot. Translate all row state together before
+    /// publishing the fresh transcript, without retaining any old entry contents.
+    package static func refreshedSelection(
+        _ selected: Set<Int>, from old: [MessageBlock], to new: [MessageBlock],
+        expanded: Set<Int> = [], anchor: Int? = nil, following: Set<MessageBlock.Kind> = []
+    ) -> (selected: Set<Int>, expanded: Set<Int>, anchor: Int?, following: Set<MessageBlock.Kind>) {
         let known = unchangedPrefix(of: old, in: new)
-        var result = Set<Int>()
-        result.reserveCapacity(selected.count)
-        for block in new.prefix(known) where selected.contains(block.id) {
-            result.insert(block.id)
+        if known == old.count {
+            // Only the default or an active preset can include appended rows.
+            var checks = selected
+            if !following.isEmpty {
+                for block in new[known...] where following.contains(block.kind) {
+                    checks.insert(block.id)
+                }
+            }
+            return (checks, expanded, anchor, following)
         }
-        guard known < new.count else { return (result, known) }
 
-        // Calculate each kind's default once for the entire suffix.
-        var allChecked: [MessageBlock.Kind: Bool] = [:]
-        for block in old {
-            allChecked[block.kind] = (allChecked[block.kind] ?? true) && selected.contains(block.id)
+        // A deletion, replacement or reorder can move a surviving ID anywhere
+        // in the changed suffix. A missing ID loses its check permanently.
+        var positions: [MessageBlock.SelectionID: Int] = [:]
+        positions.reserveCapacity(new.count - known)
+        for block in new[known...] {
+            if let id = block.selectionID { positions[id] = block.id }
         }
-        let fallback = !allChecked.values.contains(false)
-        for block in new[known...] where allChecked[block.kind] ?? fallback {
-            result.insert(block.id)
+        func remap(_ index: Int) -> Int? {
+            guard old.indices.contains(index) else { return nil }
+            if index < known { return index }
+            guard let id = old[index].selectionID else { return nil }
+            return positions[id]
         }
-        return (result, known)
+        return (Set(selected.compactMap(remap)), Set(expanded.compactMap(remap)), anchor.flatMap(remap), [])
     }
 
     /// Sets every block from `anchor` to `target` (inclusive, in list order) to `selected`.

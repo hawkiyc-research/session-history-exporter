@@ -124,15 +124,19 @@ import Testing
         })
     }
 
-    @Test func refreshKeepsChecksAndFollowsTheChoiceMadeSoFar() {
+    @Test func onlyExplicitPresetsFollowAppendedRows() {
         let old = conversation(["q1", "a1", "q2", "a2"])
         let new = conversation(["q1", "a1", "q2", "a2", "q3", "a3"])
-        func refreshed(_ selected: Set<Int>) -> Set<Int> { BlockSelection.carryOver(selected, from: old, to: new) }
-        #expect(refreshed([0, 1, 2, 3]) == [0, 1, 2, 3, 4, 5]) // All
-        #expect(refreshed([0, 2]) == [0, 2, 4])                // Questions Only
-        #expect(refreshed([1, 3]) == [1, 3, 5])                // Answers Only
-        #expect(refreshed([]) == [])                           // None
-        #expect(refreshed([0, 3]) == [0, 3])                   // a hand-picked choice is left as it is
+        func refreshed(_ selected: Set<Int>, following: Set<MessageBlock.Kind>) -> Set<Int> {
+            BlockSelection.refreshedSelection(selected, from: old, to: new, following: following).selected
+        }
+        #expect(refreshed([0, 1, 2, 3], following: [.question, .answer]) == [0, 1, 2, 3, 4, 5])
+        #expect(refreshed([0, 2], following: [.question]) == [0, 2, 4])
+        #expect(refreshed([1, 3], following: [.answer]) == [1, 3, 5])
+        for checks: Set<Int> in [[], [0, 3], [1, 3], [0, 1, 2, 3]] {
+            #expect(BlockSelection.carryOver(checks, from: old, to: new) == checks)
+        }
+        #expect(BlockSelection.carryOver([-1, 0, 5], from: old, to: new) == [0])
     }
 
     @Test func largeRefreshFollowsTheSameSelectionForAllNewRows() {
@@ -140,8 +144,8 @@ import Testing
         let updated = conversation(ids)
         let previous = Array(updated.prefix(1_000))
         let answers = Set(previous.indices.filter { !$0.isMultiple(of: 2) })
-        let result = BlockSelection.refreshedSelection(answers, from: previous, to: updated)
-        #expect(result.known == previous.count)
+        let result = BlockSelection.refreshedSelection(answers, from: previous, to: updated, following: [.answer])
+        #expect(result.following == [.answer])
         #expect(result.selected == Set(updated.indices.filter { !$0.isMultiple(of: 2) }))
     }
 
@@ -149,7 +153,9 @@ import Testing
         // The first answer arrives: there is no earlier answer row to follow.
         let question = conversation(["q1"])
         let answered = conversation(["q1", "a1"])
-        #expect(BlockSelection.carryOver([0], from: question, to: answered) == [0, 1])
+        #expect(BlockSelection.carryOver([0], from: question, to: answered) == [0])
+        let all = BlockSelection.refreshedSelection([0], from: question, to: answered, following: [.question, .answer])
+        #expect(all.selected == [0, 1])
         #expect(BlockSelection.carryOver([], from: question, to: answered) == [])
         // An answer that got more entries is still the same row.
         let grown = conversation(["q1", "a1", "a1b"])
@@ -159,8 +165,31 @@ import Testing
         let rewound = conversation(["q1", "a1", "q9", "a9"])
         let before = conversation(["q1", "a1", "q2", "a2"])
         #expect(BlockSelection.unchangedPrefix(of: before, in: rewound) == 2)
-        #expect(BlockSelection.carryOver([0, 2], from: before, to: rewound) == [0, 2])
+        let result = BlockSelection.refreshedSelection([0, 2], from: before, to: rewound, following: [.question])
+        #expect(result.selected == [0])
+        #expect(result.following.isEmpty)
         // A shorter conversation never keeps rows that no longer exist.
         #expect(BlockSelection.carryOver([0, 1, 2, 3], from: before, to: answered) == [0, 1])
+    }
+
+    @Test func movedRowsKeepChecksAndMissingIDsAreForgotten() {
+        let old = conversation(["q1", "a1", "q2", "a2", "q3", "a3"])
+        let fresh = conversation(["q3", "a3", "q9", "a9", "q1", "a1"])
+        let result = BlockSelection.refreshedSelection([0, 3, 5], from: old, to: fresh, expanded: [3, 5], anchor: 3)
+        #expect(result.selected == [1, 4])
+        #expect(result.expanded == [1])
+        #expect(result.anchor == nil)
+        #expect(BlockSelection.carryOver(result.selected, from: fresh, to: old) == [0, 5])
+    }
+
+    @Test func answerIdentityUsesItsMessageAndDistinguishesQuestions() {
+        let tool = TranscriptEntry(id: "tool", role: .tool, category: .toolCall, text: "run")
+        let old = MessageBlock.group([tool, TranscriptEntry(id: "a", role: .assistant, category: .message, text: "same")])
+        let replaced = MessageBlock.group([tool, TranscriptEntry(id: "b", role: .assistant, category: .message, text: "same")])
+        let question = MessageBlock.group([TranscriptEntry(id: "a", role: .user, category: .message, text: "same")])
+        #expect(BlockSelection.carryOver([0], from: old, to: replaced).isEmpty)
+        #expect(BlockSelection.carryOver([0], from: old, to: question).isEmpty)
+        let toolOnly = MessageBlock.group([tool])
+        #expect(BlockSelection.carryOver([0], from: toolOnly, to: toolOnly) == [0])
     }
 }
