@@ -57,6 +57,7 @@ final class AppModel {
     private static let sourceKey = "selectedSource"
     private static let expansionKey = "expandedSessionProjects"
     static let showArchivedKey = "showArchived"
+    static let showTimestampsKey = "showMessageTimestamps"
 
     var selectedSource: SourceKind? {
         didSet {

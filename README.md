@@ -151,6 +151,9 @@ scripts/build_app.sh --install
 3. **勾選匯出範圍。** 點對話名稱只開啟該段，使用前方的方框可複選。勾選專案會選取該組的所有對話。上層方框的橫線代表只選取部分對話。
    - 搜尋只影響畫面。勾選整個 app 或專案時也會選取搜尋隱藏且符合封存設定的對話。收合群組不會取消勾選。
    - **只選一段**時，右欄可逐則勾選問題和回答，並用「內容選項」選擇附加內容及工具輸出長度上限。
+     - 問題顯示提問時間，回答顯示最後一段回覆正文的時間。展開後可查看各段內容自己的時間。時間以本機時區顯示，將指標停在時間上可查看完整日期、秒數與時區。沒有時間資料時顯示「—」。
+     - 「設定⋯」→「對話」裡的「顯示訊息時間戳」預設開啟。工具會記住這項顯示設定，切換時不影響勾選或匯出內容。
+     - 對話超過一頁時，按右欄上方中央的 ↑ 可回到開頭，按下方中央的 ↓ 可跳到結尾。到達頂端或底端時，該方向的按鈕會隱藏。
    - **選取兩段以上**時，右欄列出即將匯出的對話。每段會包含本機可讀取的全部問答和附加內容，不限長度。取消勾選至只剩一段，原有的內容選項就會恢復。
 4. **選擇格式並按「匯出…」**（⌘E），選擇存檔位置。批次匯出依右欄順序寫入同一個檔案，可在完成前取消。完成後按「在 Finder 中顯示」即可找到檔案。
 
@@ -460,6 +463,9 @@ The labels below are those of the English interface (see [Interface language](#i
 3. **Choose what to export.** Click a conversation name to open it on its own. Use the checkboxes to select several conversations or whole projects. A dash in a checkbox indicates a partial selection.
    - Searching only changes the view. Selecting an app or project also includes conversations hidden by search if the archive setting allows them. Collapsing a group preserves your selection.
    - **With one conversation selected**, check individual questions and answers on the right. Use Content to choose details and limit tool output.
+     - Questions show when they were asked. Answers show the time of the last part of the reply. Expand a row to see each entry’s own time. Times use your Mac’s time zone. Hover over a timestamp for the full date, time with seconds and time zone. A dash (—) indicates an unavailable time.
+     - **Show message timestamps** in Settings… → Conversations is on by default. The app remembers this display preference. Changing it preserves your selection and has no effect on exported files.
+     - When the conversation spans more than one page, click ↑ at the top center of the message list to jump to the beginning or ↓ at the bottom center to jump to the end. Each button disappears when you reach its end of the list.
    - **With two or more conversations selected**, the right column lists the conversations to export. Each includes all locally available questions, answers and details with no length cap. Returning to one conversation restores your content options.
 4. **Choose a format and click Export…** (⌘E), then choose where to save. A batch goes into one file in the order shown on the right. You can cancel before it finishes. Click Show in Finder to reveal the saved file.
 

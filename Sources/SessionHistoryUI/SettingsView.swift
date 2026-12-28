@@ -9,6 +9,7 @@ public struct SettingsView: View {
     // @Bindable gives `$languageSettings.preference` for the picker.
     @Bindable private var languageSettings = LanguageSettings.shared
     @AppStorage(AppModel.showArchivedKey) private var showArchived = true
+    @AppStorage(AppModel.showTimestampsKey) private var showTimestamps = true
 
     public init() {}
 
@@ -38,21 +39,13 @@ public struct SettingsView: View {
             }
 
             Section {
-                Toggle(isOn: $showArchived) {
-                    HStack {
-                        Text(tr("顯示已封存的對話", "Show archived conversations"))
-                        Spacer()
-                        Text(showArchived ? tr("已開啟", "On") : tr("已關閉", "Off"))
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .toggleStyle(.switch)
+                conversationToggle(tr("顯示已封存的對話", "Show archived conversations"), isOn: $showArchived)
                 Text(tr("關閉後，已封存的對話會從清單隱藏，勾選整個 App 或專案時也不會匯出。",
                         "When off, archived conversations are hidden and excluded from app and project exports."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                conversationToggle(tr("顯示訊息時間戳", "Show message timestamps"), isOn: $showTimestamps)
             } header: {
                 Text(tr("對話", "Conversations"))
             }
@@ -90,6 +83,19 @@ public struct SettingsView: View {
 }
 
 extension SettingsView {
+    private func conversationToggle(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(isOn.wrappedValue ? tr("已開啟", "On") : tr("已關閉", "Off"))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .toggleStyle(.switch)
+    }
+
     /// Option names: languages in their own language, so anyone can find theirs.
     private func name(of preference: LanguagePreference) -> String {
         preference.fixedLanguage?.nativeName

@@ -497,6 +497,13 @@ enum Translations {
         "(No text)": .init(es: "(Sin texto)", de: "(Kein Text)", fr: "(Aucun texte)", ja: "（テキストなし）", ko: "(텍스트 없음)"),
         "Collapse": .init(es: "Contraer", de: "Einklappen", fr: "Réduire", ja: "折りたたむ", ko: "접기"),
         "Show full content": .init(es: "Mostrar todo el contenido", de: "Vollständigen Inhalt anzeigen", fr: "Afficher tout le contenu", ja: "内容をすべて表示", ko: "전체 내용 보기"),
+        "Timestamp unavailable": .init(es: "Hora no disponible", de: "Kein Zeitstempel verfügbar", fr: "Horodatage indisponible", ja: "時刻情報なし", ko: "시간 정보 없음"),
+        "Go to top of conversation": .init(
+            es: "Ir al inicio de la conversación", de: "Zum Anfang der Unterhaltung",
+            fr: "Aller au début de la conversation", ja: "会話の先頭に移動", ko: "대화 맨 위로 이동"),
+        "Go to bottom of conversation": .init(
+            es: "Ir al final de la conversación", de: "Zum Ende der Unterhaltung",
+            fr: "Aller à la fin de la conversation", ja: "会話の末尾に移動", ko: "대화 맨 아래로 이동"),
         "Sub-agent conversation: {1} items (exported in full)": .init(
             es: "Conversación del subagente: {1} elementos (se exporta completa)",
             de: "Subagenten-Unterhaltung: {1} Elemente (wird vollständig exportiert)",
@@ -554,6 +561,12 @@ enum Translations {
             fr: "Afficher les conversations archivées",
             ja: "アーカイブ済みの会話を表示",
             ko: "보관된 대화 표시"),
+        "Show message timestamps": .init(
+            es: "Mostrar la fecha y hora de los mensajes",
+            de: "Zeitstempel für Nachrichten anzeigen",
+            fr: "Afficher l’horodatage des messages",
+            ja: "メッセージの日時を表示",
+            ko: "메시지 시간 표시"),
         "On": .init(es: "Activado", de: "Ein", fr: "Activé", ja: "オン", ko: "켬"),
         "Off": .init(es: "Desactivado", de: "Aus", fr: "Désactivé", ja: "オフ", ko: "끔"),
         "When off, archived conversations are hidden and excluded from app and project exports.": .init(

@@ -32,6 +32,16 @@ public struct MessageBlock: Identifiable, Sendable, Equatable {
 
     public var timestamp: Date? { entries.first(where: { $0.timestamp != nil })?.timestamp }
 
+    /// The transcript row shows the prompt or the final reply in conversation order.
+    /// Look up the message before its date so an undated reply never borrows an
+    /// earlier timestamp. Exports still use the first dated entry above.
+    package var messageTimestamp: Date? {
+        switch kind {
+        case .question: entries.first?.timestamp
+        case .answer: entries.last { $0.role == .assistant && $0.category == .message }?.timestamp
+        }
+    }
+
     /// A question and an answer are independent even if a source reuses an ID.
     /// The surrounding transcript supplies the session scope.
     fileprivate struct SelectionID: Hashable {

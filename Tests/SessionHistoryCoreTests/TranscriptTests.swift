@@ -21,6 +21,34 @@ import Testing
         #expect(blocks.map(\.turn) == [0, 1])
     }
 
+    @Test func messageTimeFollowsTheFinalReplyWithoutChangingPreviewOrExport() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let entries = [
+            TranscriptEntry(id: "q", timestamp: start, role: .user, category: .message, text: "question"),
+            TranscriptEntry(id: "r", timestamp: start + 1, role: .assistant, category: .reasoning, text: "reasoning"),
+            TranscriptEntry(id: "p", timestamp: start + 5, role: .assistant, category: .message, text: "progress"),
+            TranscriptEntry(id: "a", timestamp: start + 4, role: .assistant, category: .message, text: "final"),
+            TranscriptEntry(id: "t", timestamp: start + 6, role: .tool, category: .toolCall, text: "output"),
+            TranscriptEntry(id: "s", timestamp: start + 7, role: .assistant, category: .subagent, text: "child"),
+            TranscriptEntry(id: "e", timestamp: start + 8, role: .system, category: .system, text: "notice"),
+        ]
+        let blocks = MessageBlock.group(entries)
+        #expect(blocks.map(\.messageTimestamp) == [start, start + 4])
+        #expect(blocks[1].preview == "progress")
+        #expect(blocks[1].timestamp == start + 1)
+    }
+
+    @Test func undatedMessagesAndBlocksWithoutRepliesHaveNoMessageTime() {
+        let entries = [
+            TranscriptEntry(id: "sys", timestamp: .now, role: .system, category: .system, text: "setup"),
+            TranscriptEntry(id: "q", role: .user, category: .message, text: "question"),
+            TranscriptEntry(id: "p", timestamp: .now, role: .assistant, category: .message, text: "progress"),
+            TranscriptEntry(id: "a", role: .assistant, category: .message, text: "final"),
+            TranscriptEntry(id: "t", timestamp: .now, role: .tool, category: .fileChange, text: "diff"),
+        ]
+        #expect(MessageBlock.group(entries).map(\.messageTimestamp) == [nil, nil, nil])
+    }
+
     @Test func previewUsesFirstNonEmptyLineOfMessage() {
         let block = MessageBlock(id: 0, kind: .answer, turn: 1, entries: [
             TranscriptEntry(id: "t", role: .tool, category: .toolCall, title: "tool", text: "x"),

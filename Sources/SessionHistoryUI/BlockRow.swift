@@ -8,6 +8,7 @@ struct BlockRow: View {
     // Bindings capture just the row index. Capturing a block would make SwiftUI
     // compare all of its tool output and sub-agent conversations on refresh.
     let index: Int
+    let timestampStyle: TimestampStyle?
 
     private var isExpanded: Bool { model.expandedBlockIDs.contains(index) }
 
@@ -42,6 +43,10 @@ struct BlockRow: View {
                     .lineLimit(1)
                     .frame(width: Self.titleWidth, alignment: .leading)
 
+                if let timestampStyle {
+                    MessageTimestamp(date: block.messageTimestamp, style: timestampStyle)
+                }
+
                 Text(preview.isEmpty ? tr("（無文字）", "(No text)") : preview)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -61,7 +66,7 @@ struct BlockRow: View {
             .onTapGesture { model.toggleExpanded(index) }
 
             if isExpanded {
-                BlockDetail(blockIndex: index, count: block.entries.count)
+                BlockDetail(blockIndex: index, count: block.entries.count, showTimestamps: timestampStyle != nil)
                     .padding(.leading, 30)
             }
         }
@@ -147,12 +152,13 @@ private struct Badge {
 private struct BlockDetail: View {
     let blockIndex: Int
     let count: Int
+    let showTimestamps: Bool
     private static let maxEntries = 200
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(0..<min(count, Self.maxEntries), id: \.self) { index in
-                EntryDetail(blockIndex: blockIndex, entryIndex: index)
+                EntryDetail(blockIndex: blockIndex, entryIndex: index, showTimestamps: showTimestamps)
             }
             if count > Self.maxEntries {
                 Text(tr("…另有 \(count - Self.maxEntries) 項未顯示（匯出時會包含）", "… \(count - Self.maxEntries) more items not shown (included in the export)"))
@@ -170,6 +176,7 @@ private struct EntryDetail: View {
     @Environment(AppModel.self) private var model
     let blockIndex: Int
     let entryIndex: Int
+    let showTimestamps: Bool
     private static let maxCharacters = 4_000
 
     var body: some View {
@@ -177,9 +184,14 @@ private struct EntryDetail: View {
            blocks[blockIndex].entries.indices.contains(entryIndex) {
             let entry = blocks[blockIndex].entries[entryIndex]
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.headingLabel)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(entry.headingLabel)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    if showTimestamps {
+                        MessageTimestamp(date: entry.timestamp, style: .full)
+                    }
+                }
                 if !entry.text.isEmpty {
                     Text(Self.clip(entry.text))
                         .font(Self.font(for: entry.textStyle))
