@@ -75,6 +75,73 @@ import Testing
     }
 
     @MainActor
+    @Test func onlyTheExpandedRowCrossingTheTopPinsAndItsTailPushesItOut() async {
+        let list = TranscriptTable([32, 600, 30, 750, 32])
+        let scroll = list.scroll
+        scroll.trackExpandedRows([1, 3])
+        await flushUpdates()
+        #expect(scroll.pinnedHeader == nil)
+
+        list.show(row: 1, offset: 0)
+        await flushUpdates()
+        #expect(scroll.pinnedHeader == nil)
+        list.show(row: 1, offset: 180)
+        await flushUpdates()
+        #expect(scroll.pinnedHeader == .init(index: 1, visibleHeight: 29))
+        list.show(row: 1, offset: 586)
+        await flushUpdates()
+        #expect(scroll.pinnedHeader == .init(index: 1, visibleHeight: 14))
+        list.show(row: 2, offset: 3)
+        await flushUpdates()
+        #expect(scroll.pinnedHeader == nil)
+        list.show(row: 3, offset: 90)
+        await flushUpdates()
+        #expect(scroll.pinnedHeader?.index == 3)
+
+        // Rewinding or collapsing can change membership without scrolling.
+        scroll.trackExpandedRows([1])
+        await flushUpdates()
+        #expect(scroll.pinnedHeader == nil)
+        scroll.trackExpandedRows([3])
+        await flushUpdates()
+        #expect(scroll.pinnedHeader?.index == 3)
+        scroll.jump(to: .top)
+        await flushUpdates()
+        #expect(scroll.pinnedHeader == nil)
+    }
+
+    @MainActor
+    @Test func collapsingAPinnedRowRestoresItsSummaryAndLeavesOtherRowsOpen() async {
+        let list = TranscriptTable([80, 1200, 700])
+        list.scroll.trackExpandedRows([1, 2])
+        list.show(row: 1, offset: 800)
+        await flushUpdates()
+        #expect(list.scroll.pinnedHeader?.index == 1)
+        list.scroll.revealPinnedRow(1)
+        list.collapse(1, remaining: [2])
+        await flushUpdates()
+        #expect(list.scroll.pinnedHeader == nil)
+        #expect(list.table.rect(ofRow: 1).minY == list.clip.bounds.minY)
+        #expect(list.table.rect(ofRow: 2).height == 700)
+    }
+
+    @MainActor
+    @Test func finalRowCanPinAtTheBottomAndCollapsesIntoTheLastPage() async {
+        let list = TranscriptTable([600, 1200])
+        list.scroll.trackExpandedRows([1])
+        list.scroll.jump(to: .bottom)
+        await flushUpdates()
+        #expect(list.scroll.pinnedHeader?.index == 1)
+        #expect(list.scroll.directions == .top)
+        list.scroll.revealPinnedRow(1)
+        list.collapse(1, remaining: [])
+        await flushUpdates()
+        #expect(list.scroll.pinnedHeader == nil)
+        #expect(list.clip.bounds.contains(list.table.rect(ofRow: 1)))
+        #expect(list.scroll.directions == .top)
+    }
+
+    @MainActor
     @Test func reattachingDoesNotScrollThePreviousConversation() async {
         let frame = NSRect(x: 0, y: 0, width: 520, height: 400)
         let previous = NSScrollView(frame: frame)
@@ -101,4 +168,45 @@ import Testing
 
 private final class FlippedDocument: NSView {
     override var isFlipped: Bool { true }
+}
+
+/// Exercise the same variable row geometry as SwiftUI List without opening a window.
+@MainActor
+private final class TranscriptTable: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    let scroll = TranscriptScroll()
+    let table = NSTableView()
+    private let view = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 350))
+    var clip: NSClipView { view.contentView }
+    private var heights: [CGFloat]
+
+    init(_ heights: [CGFloat]) {
+        self.heights = heights
+        super.init()
+        table.headerView = nil
+        table.intercellSpacing = .zero
+        table.usesAutomaticRowHeights = false
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("message"))
+        column.width = clip.bounds.width
+        table.addTableColumn(column)
+        table.delegate = self
+        table.dataSource = self
+        view.documentView = table
+        table.reloadData()
+        table.layoutSubtreeIfNeeded()
+        scroll.observe(view)
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { heights.count }
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat { heights[row] }
+
+    func show(row: Int, offset: CGFloat) {
+        clip.scroll(to: NSPoint(x: 0, y: table.rect(ofRow: row).minY + offset))
+    }
+
+    func collapse(_ row: Int, remaining: Set<Int>) {
+        heights[row] = 29
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row))
+        table.layoutSubtreeIfNeeded()
+        scroll.trackExpandedRows(remaining)
+    }
 }

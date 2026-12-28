@@ -73,7 +73,43 @@ private struct TranscriptList: View {
                 }
         }
         .listStyle(.inset)
-        .overlay { TranscriptScrollButtons(scroll: scroll) }
+        .overlay { TranscriptOverlay(scroll: scroll, showTimestamps: showTimestamps) }
+    }
+}
+
+/// Isolate scroll changes from the List and its variable-height details.
+private struct TranscriptOverlay: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
+    let scroll: TranscriptScroll
+    let showTimestamps: Bool
+
+    var body: some View {
+        let expanded = model.expandedBlockIDs
+        let header = scroll.pinnedHeader.flatMap { expanded.contains($0.index) ? $0 : nil }
+        ZStack(alignment: .top) {
+            TranscriptScrollButtons(scroll: scroll)
+                .padding(.top, header?.visibleHeight ?? 0)
+            if let header {
+                BlockRow(index: header.index, showTimestamps: showTimestamps, pinnedIn: scroll)
+                    .id(header.index)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: TranscriptScroll.PinnedHeader.height)
+                    .frame(height: header.visibleHeight, alignment: .bottom)
+                    .clipped()
+                    .contentShape(Rectangle())
+                    .background {
+                        Rectangle()
+                            .fill(colorScheme == .dark ? Color(white: 0.19) : Color(nsColor: .windowBackgroundColor))
+                            .shadow(color: .black.opacity(0.22), radius: 3, y: 2)
+                    }
+                    .overlay(alignment: .bottom) { Divider() }
+            }
+        }
+        .onChange(of: expanded, initial: true) { _, rows in
+            scroll.trackExpandedRows(rows)
+        }
     }
 }
 

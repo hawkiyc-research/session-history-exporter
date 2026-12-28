@@ -94,6 +94,27 @@ private actor TestSource: SessionSource {
         try await test(model, source, defaults)
     }
 
+    @Test func collapsingOneMessagePreservesOtherDisclosuresAndTheShiftAnchorWithoutReadingAgain() async throws {
+        try await withModel { model, source, _ in
+            await source.addReply()
+            model.openSession(model.visibleGroups[0].sessions[0])
+            await model.loadSelectedTranscript()
+            #expect(await source.takeReads() == [.list, .transcript("0")])
+
+            model.toggleExpanded(1)
+            model.toggleExpanded(2)
+            model.apply(.none)
+            model.setSelected(1, true)
+            model.toggleExpanded(1)
+            #expect(model.expandedBlockIDs == [2])
+            #expect(model.selectedBlockIDs == [1])
+            model.setSelected(3, true, extendingRange: true)
+            #expect(model.selectedBlockIDs == [1, 2, 3])
+            #expect(model.expandedBlockIDs == [2])
+            #expect(await source.takeReads().isEmpty)
+        }
+    }
+
     @Test func remembersOnlyExplicitDisclosureAndScopesItByApp() async throws {
         try await withModel { model, source, defaults in
             let groups = model.visibleGroups

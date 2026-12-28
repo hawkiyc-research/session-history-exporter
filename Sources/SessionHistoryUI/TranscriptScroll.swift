@@ -7,7 +7,17 @@ import SessionHistoryCore
 @MainActor
 @Observable
 final class TranscriptScroll: NSObject {
+    struct PinnedHeader: Equatable {
+        // Match a standard single-line transcript row. The next row pushes
+        // this header offscreen over the last few points of the detail.
+        static let height: CGFloat = 29
+        let index: Int
+        let visibleHeight: CGFloat
+    }
+
     private(set) var directions: VerticalEdge.Set = []
+    private(set) var pinnedHeader: PinnedHeader?
+    @ObservationIgnored private var expandedRows: Set<Int> = []
     @ObservationIgnored private weak var scrollView: NSScrollView?
     @ObservationIgnored private var updatePending = false
 
@@ -26,6 +36,11 @@ final class TranscriptScroll: NSObject {
         scheduleUpdate()
     }
 
+    func trackExpandedRows(_ rows: Set<Int>) {
+        expandedRows = rows
+        scheduleUpdate()
+    }
+
     // AppKit may send several notifications during the same SwiftUI layout pass.
     @objc private func scheduleUpdate(_ notification: Notification? = nil) {
         guard !updatePending else { return }
@@ -35,7 +50,35 @@ final class TranscriptScroll: NSObject {
             self.updatePending = false
             let next = self.scrollView.map { Self.directions(in: $0.contentView) } ?? []
             if self.directions != next { self.directions = next }
+            let header = self.headerAtTop()
+            if self.pinnedHeader != header { self.pinnedHeader = header }
         }
+    }
+
+    // TranscriptList has exactly one table row per block. Consult just the
+    // row crossing the top edge, even for a transcript with many open rows.
+    private func headerAtTop() -> PinnedHeader? {
+        guard !expandedRows.isEmpty, let clip = scrollView?.contentView,
+              let table = clip.documentView as? NSTableView, clip.bounds.height > 0 else { return nil }
+        let visible = table.convert(clip.bounds, from: clip)
+        let index = table.row(at: NSPoint(x: visible.midX, y: visible.minY))
+        guard index >= 0, expandedRows.contains(index) else { return nil }
+        let row = table.rect(ofRow: index)
+        let remaining = row.maxY - visible.minY
+        guard visible.minY > row.minY, remaining > 0 else { return nil }
+        return PinnedHeader(index: index, visibleHeight: min(remaining, PinnedHeader.height))
+    }
+
+    // Align the real row before it shrinks. AppKit can then keep its top
+    // in place or clamp to the new bottom when less than a page remains.
+    func revealPinnedRow(_ index: Int) {
+        guard let view = scrollView, let table = view.documentView as? NSTableView,
+              pinnedHeader?.index == index, index < table.numberOfRows else { return }
+        let clip = view.contentView
+        var target = clip.bounds
+        target.origin.y = clip.convert(table.rect(ofRow: index), from: table).minY
+        clip.scroll(to: clip.constrainBoundsRect(target).origin)
+        view.reflectScrolledClipView(clip)
     }
 
     static func directions(in clip: NSClipView) -> VerticalEdge.Set {

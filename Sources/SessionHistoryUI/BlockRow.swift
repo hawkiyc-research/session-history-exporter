@@ -2,13 +2,15 @@ import AppKit
 import SwiftUI
 import SessionHistoryCore
 
-/// One selectable question / answer row. Clicking the chevron shows the full content.
+/// One selectable question or answer. Clicking the summary toggles its detail.
 struct BlockRow: View {
     @Environment(AppModel.self) private var model
     // Bindings capture just the row index. Capturing a block would make SwiftUI
     // compare all of its tool output and sub-agent conversations on refresh.
     let index: Int
     let showTimestamps: Bool
+    // A pinned copy shares the controls but never builds a second detail.
+    var pinnedIn: TranscriptScroll?
 
     private var isExpanded: Bool { model.expandedBlockIDs.contains(index) }
 
@@ -24,53 +26,71 @@ struct BlockRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Toggle(isOn: Binding(
                     get: { model.selectedBlockIDs.contains(index) },
-                    // Reads the Shift key at click time for range selection.
-                    set: { model.setSelected(index, $0, extendingRange: NSEvent.modifierFlags.contains(.shift)) }
+                    set: { checked in
+                        // Use the modifiers carried by the click, even if Shift was released since.
+                        let flags = NSApplication.shared.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
+                        model.setSelected(index, checked, extendingRange: flags.contains(.shift))
+                    }
                 )) {
-                    EmptyView()
+                    Text(title(for: block))
                 }
                 .toggleStyle(.checkbox)
                 .labelsHidden()
                 .help(tr("按住 Shift 再按，可連續勾選或取消一段範圍", "Shift-click to check or uncheck a range of rows"))
 
-                Image(systemName: block.kind == .question ? "person.crop.circle" : "sparkles")
-                    .foregroundStyle(block.kind == .question ? Color.accentColor : Color.purple)
-                    .frame(width: 16)
+                // The checkbox and disclosure have disjoint hit targets.
+                Button(action: toggleExpanded) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: block.kind == .question ? "person.crop.circle" : "sparkles")
+                            .foregroundStyle(block.kind == .question ? Color.accentColor : Color.purple)
+                            .frame(width: 16)
 
-                Text(title(for: block))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .frame(width: Self.titleWidth, alignment: .leading)
+                        Text(title(for: block))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .frame(width: Self.titleWidth, alignment: .leading)
 
-                if showTimestamps {
-                    MessageTimestamp(date: block.messageTimestamp)
+                        if showTimestamps {
+                            MessageTimestamp(date: block.messageTimestamp)
+                        }
+
+                        Text(preview.isEmpty ? tr("（無文字）", "(No text)") : preview)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        CategoryBadges(badges: Badge.all(in: block.entries))
+
+                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 14)
+                            .help(disclosureTitle)
+                    }
+                    .frame(height: pinnedIn == nil ? nil : TranscriptScroll.PinnedHeader.height)
+                    .contentShape(Rectangle())
                 }
-
-                Text(preview.isEmpty ? tr("（無文字）", "(No text)") : preview)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                CategoryBadges(badges: Badge.all(in: block.entries))
-
-                Button {
-                    model.toggleExpanded(index)
-                } label: {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .frame(width: 14)
-                }
-                .buttonStyle(.borderless)
-                .help(isExpanded ? tr("收合", "Collapse") : tr("展開完整內容", "Show full content"))
+                .buttonStyle(.plain)
+                .accessibilityHint(disclosureTitle)
             }
-            .contentShape(Rectangle())
-            .onTapGesture { model.toggleExpanded(index) }
 
-            if isExpanded {
+            if pinnedIn == nil && isExpanded {
                 BlockDetail(blockIndex: index, count: block.entries.count, showTimestamps: showTimestamps)
                     .padding(.leading, 30)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, pinnedIn == nil ? 2 : 0)
+    }
+
+    private var disclosureTitle: String {
+        isExpanded ? tr("收合", "Collapse") : tr("展開完整內容", "Show full content")
+    }
+
+    private func toggleExpanded() {
+        if let pinnedIn {
+            guard isExpanded else { return }
+            pinnedIn.revealPinnedRow(index)
+        }
+        model.toggleExpanded(index)
     }
 
     /// Room for a four-digit number: "Respuesta 1234" is longer than "Question 1234" or
