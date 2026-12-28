@@ -4,14 +4,31 @@ import Testing
 @testable import SessionHistoryUI
 
 @Suite struct TranscriptViewTests {
-    @Test func timestampsAdaptToColumnWidthAndLocalMidnight() throws {
+    @Test func timestampsShowFullLocalDateAndMinutes() throws {
         let midnight = Date(timeIntervalSince1970: 16 * 3600 + 9)
         let local = try #require(TimeZone(identifier: "Asia/Taipei"))
         let utc = try #require(TimeZone(secondsFromGMT: 0))
-        #expect(TimestampStyle(columnWidth: 760).string(for: midnight, timeZone: local) == "1970-01-02 00:00:09")
-        #expect(TimestampStyle(columnWidth: 640).string(for: midnight, timeZone: local) == "01/02 00:00:09")
-        #expect(TimestampStyle(columnWidth: 520).string(for: midnight, timeZone: local) == "01/02 00:00")
-        #expect(TimestampStyle.full.string(for: midnight, timeZone: utc) == "1970-01-01 16:00:09")
+        #expect(MessageTimestamp.string(for: midnight, timeZone: local) == "1970-01-02 00:00")
+        #expect(MessageTimestamp.string(for: midnight, timeZone: utc) == "1970-01-01 16:00")
+    }
+
+    @Test func timestampsUseCalendarYearAndDoNotRoundSeconds() throws {
+        let date = try #require(ISO8601DateFormatter().date(from: "2007-12-31T23:59:59Z"))
+        let utc = try #require(TimeZone(secondsFromGMT: 0))
+        #expect(MessageTimestamp.string(for: date, timeZone: utc) == "2007-12-31 23:59")
+        #expect(MessageTimestamp.string(for: date + 1, timeZone: utc) == "2008-01-01 00:00")
+    }
+
+    @MainActor
+    @Test func timestampWidthIsStableWhenSpaceIsTightOrDateIsMissing() {
+        let timestamp = NSHostingController(rootView: MessageTimestamp(date: Date(timeIntervalSince1970: 0)))
+        let missing = NSHostingController(rootView: MessageTimestamp(date: nil))
+        let wide = CGSize(width: 200, height: 28)
+        let narrow = CGSize(width: 50, height: 28)
+        let size = timestamp.sizeThatFits(in: wide)
+        #expect(size.width > narrow.width)
+        #expect(timestamp.sizeThatFits(in: narrow) == size)
+        #expect(missing.sizeThatFits(in: narrow) == size)
     }
 
     @MainActor

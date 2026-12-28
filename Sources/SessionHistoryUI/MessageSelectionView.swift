@@ -63,23 +63,17 @@ struct MessageSelectionView: View {
 private struct TranscriptList: View {
     let indices: Range<Int>
     @AppStorage(AppModel.showTimestampsKey) private var showTimestamps = true
-    @State private var timestampStyle = TimestampStyle.full
     @State private var scroll = TranscriptScroll()
 
     var body: some View {
         List(indices, id: \.self) { index in
-            BlockRow(index: index, timestampStyle: showTimestamps ? timestampStyle : nil)
+            BlockRow(index: index, showTimestamps: showTimestamps)
                 .background {
                     if index == indices.first { TranscriptScrollAnchor(scroll: scroll) }
                 }
         }
         .listStyle(.inset)
         .overlay { TranscriptScrollButtons(scroll: scroll) }
-        .onGeometryChange(for: TimestampStyle.self) { geometry in
-            TimestampStyle(columnWidth: geometry.size.width)
-        } action: { style in
-            timestampStyle = style
-        }
     }
 }
 

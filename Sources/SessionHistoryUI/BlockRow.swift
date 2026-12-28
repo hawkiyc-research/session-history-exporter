@@ -8,7 +8,7 @@ struct BlockRow: View {
     // Bindings capture just the row index. Capturing a block would make SwiftUI
     // compare all of its tool output and sub-agent conversations on refresh.
     let index: Int
-    let timestampStyle: TimestampStyle?
+    let showTimestamps: Bool
 
     private var isExpanded: Bool { model.expandedBlockIDs.contains(index) }
 
@@ -43,8 +43,8 @@ struct BlockRow: View {
                     .lineLimit(1)
                     .frame(width: Self.titleWidth, alignment: .leading)
 
-                if let timestampStyle {
-                    MessageTimestamp(date: block.messageTimestamp, style: timestampStyle)
+                if showTimestamps {
+                    MessageTimestamp(date: block.messageTimestamp)
                 }
 
                 Text(preview.isEmpty ? tr("（無文字）", "(No text)") : preview)
@@ -66,7 +66,7 @@ struct BlockRow: View {
             .onTapGesture { model.toggleExpanded(index) }
 
             if isExpanded {
-                BlockDetail(blockIndex: index, count: block.entries.count, showTimestamps: timestampStyle != nil)
+                BlockDetail(blockIndex: index, count: block.entries.count, showTimestamps: showTimestamps)
                     .padding(.leading, 30)
             }
         }
@@ -189,7 +189,7 @@ private struct EntryDetail: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     if showTimestamps {
-                        MessageTimestamp(date: entry.timestamp, style: .full)
+                        MessageTimestamp(date: entry.timestamp)
                     }
                 }
                 if !entry.text.isEmpty {
